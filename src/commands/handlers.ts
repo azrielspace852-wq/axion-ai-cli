@@ -305,8 +305,17 @@ export async function handleMemory(ctx: CommandContext): Promise<HandlerResult |
 export async function handleApiKey(ctx: CommandContext): Promise<HandlerResult | void> {
   const key = (await ctx.repl.questionSecret(`Enter API key for ${ctx.config.activeProvider}: `)).trim();
   if (!key) return ctx.repl.print('Cancelled.');
-  if (ctx.config.activeProvider === 'openai-compatible') ctx.config.openaiCompatible.apiKey = key;
-  else ctx.config.google.apiKey = key;
+  if (ctx.config.activeProvider === 'google-ai-studio') {
+    ctx.config.google.apiKey = key;
+  } else if (ctx.config.activeProvider === 'openai-compatible') {
+    ctx.config.openaiCompatible.apiKey = key;
+  } else {
+    const custom = ctx.config.customProviders || [];
+    const idx = custom.findIndex((p) => p.id === ctx.config.activeProvider);
+    if (idx < 0) return ctx.repl.print('Custom provider not found.');
+    custom[idx].apiKey = key;
+    ctx.config.customProviders = [...custom];
+  }
   ctx.saveConfig();
   ctx.repl.print('API key saved.');
 }
@@ -476,7 +485,7 @@ export async function handleProvider(ctx: CommandContext): Promise<HandlerResult
     if (customIdx >= 0 && customIdx < custom.length) {
       const p = custom[customIdx];
       cfg.activeProvider = p.id;
-      if (p.defaultModel) cfg.model = p.defaultModel;
+      if (p.defaultModel && !cfg.model) cfg.model = p.defaultModel;
       ctx.saveConfig();
       ctx.repl.print(`Provider set to custom: ${p.name} (${p.id}). Key: ${maskApiKey(p.apiKey)}`);
     }

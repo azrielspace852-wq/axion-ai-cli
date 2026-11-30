@@ -660,7 +660,6 @@ export class REPL implements ReplLike {
     if (!this.takeover) return;
     this.takeover = false;
     // Clear any open popup.
-    process.stdout.write(`\r\x1b[2K${this.basePrompt}${this.takeoverLine}\x1b[J`);
     process.stdin.removeListener('keypress', this.takeoverKeypressBound);
     for (const l of this.storedKeypressListeners) process.stdin.on('keypress', l);
     this.storedKeypressListeners = [];

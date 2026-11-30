@@ -132,7 +132,7 @@ export class Agent {
   // Effective model id: custom provider's defaultModel when active and none selected.
   private effectiveModel(cfg: AxionConfig): string {
     const cp = this.customProvider(cfg);
-    if (cp && cp.defaultModel && (!cfg.model || cfg.model === 'gemini-3.5-flash')) return cp.defaultModel;
+    if (cp && cp.defaultModel && !cfg.model) return cp.defaultModel;
     return cfg.model;
   }
 
@@ -297,7 +297,7 @@ export class Agent {
       let stopReason = '';
 
       for (const tc of res.toolCalls) {
-        if (this.cancelled) break;
+        if (this.cancelled || stopForSafety) break;
         const signature = `${tc.name}:${JSON.stringify(stableValue(tc.arguments || {}))}`;
         const signatureCount = (signatureCounts.get(signature) || 0) + 1;
         signatureCounts.set(signature, signatureCount);
@@ -307,14 +307,14 @@ export class Agent {
           messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, providerCallId: tc.providerCallId, content: `[tool error] ${reason}` });
           stopForSafety = true;
           stopReason = 'Identical tool-call loop detected. AXION withheld further tool execution and is requesting a final response.';
-          continue;
+          break;
         }
         if (toolLimit > 0 && executed >= toolLimit) {
           const reason = `Per-request tool-call budget (${toolLimit}) reached; this call was not executed.`;
           messages.push({ role: 'tool', name: tc.name, toolCallId: tc.id, providerCallId: tc.providerCallId, content: `[tool error] ${reason}` });
           stopForSafety = true;
           stopReason = `Configured tool-call budget (${toolLimit}) reached. AXION withheld remaining tool execution and is requesting a final response.`;
-          continue;
+          break;
         }
 
         this.statusFn?.('tool', tc.name);

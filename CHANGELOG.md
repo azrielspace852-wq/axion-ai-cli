@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 — 2026-11-09
+
+### Fixed
+- **Critical:** Tool-call loop guard and per-request budget now immediately stop remaining batch tool-calls when safety is active (Agent.ts). Previously `continue` only skipped one iteration, allowing the remaining batch to still execute and exceed quota.
+- **Medium:** `effectiveModel()` no longer forces the custom provider's `defaultModel` when the user explicitly picks the default base model (`gemini-3.5-flash`). `defaultModel` is only applied when `!cfg.model` (Agent.ts).
+- **Medium:** `handleProvider` no longer overwrites the user's model with the custom provider's `defaultModel` when a model is already set (handlers.ts).
+- **Medium:** `exitTakeover()` no longer overwrites the input-line prompt with manual `process.stdout.write` before `rl.prompt()`, preventing display duplication/corruption (REPL.ts).
+- **High:** `/api-key` now saves the API key to the correct provider according to `activeProvider`: `google-ai-studio` → `google.apiKey`, `openai-compatible` → `openaiCompatible.apiKey`, and custom provider → the active `customProviders[].apiKey` entry. Previously custom provider was always handled by the `else` branch that overwrote `google.apiKey`, so the custom provider key was not saved and requests failed (handlers.ts).
+- **Low:** `runUpdate()` now captures npm output (`stdio: ['ignore', 'pipe', 'pipe']` with `encoding: 'utf8'`) and displays `stderr`/`stdout` with AXION context when installation fails, plus a confirmation message on success (index.ts). Previously npm output was streamed directly without AXION diagnostics.
+
 ## 1.0.2 — 2026-11-09
 
 ### Added

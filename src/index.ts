@@ -221,12 +221,21 @@ function runUpdate(): void {
     process.exit(0);
   }
   console.log(chalk.cyan(localizeUiText('Updating AXION AI CLI from npmjs: ')) + UPDATE_COMMAND);
-  const result = spawnSync('npm', ['install', '--global', `${NPM_PACKAGE_NAME}@latest`, '--registry', NPM_REGISTRY_URL], { stdio: 'inherit' });
+  const result = spawnSync('npm', ['install', '--global', `${NPM_PACKAGE_NAME}@latest`, '--registry', NPM_REGISTRY_URL], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (result.error) {
     console.error(chalk.red(`${localizeUiText('Update failed')}: ${result.error.message}`));
     process.exit(1);
   }
-  process.exit(result.status ?? 1);
+  if (result.status !== 0) {
+    const stderr = (result.stderr || '').trim();
+    const stdout = (result.stdout || '').trim();
+    console.error(chalk.red(`${localizeUiText('Update failed')} (exit code ${result.status}).`));
+    if (stderr) console.error(chalk.red(`stderr: ${stderr}`));
+    if (stdout) console.log(chalk.dim(`stdout: ${stdout}`));
+    process.exit(1);
+  }
+  console.log(chalk.green(localizeUiText('Update complete.')));
+  process.exit(0);
 }
 
 async function checkForUpdate(current: string): Promise<void> {
