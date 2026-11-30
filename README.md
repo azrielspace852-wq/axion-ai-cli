@@ -9,7 +9,7 @@
 A terminal-based AI agent published by **AXION Neuralis**. AXION provides an interactive command-line interface, model-provider integration, tool calling, web search, page extraction, conversation history, and local long-term memory.
 
 **npm package:** [`@axion-neuralis/axion-ai-cli`](https://www.npmjs.com/package/@axion-neuralis/axion-ai-cli)  
-**Release target:** `1.0.2` — feature and reliability update
+**Release target:** `1.1.0` — feature and reliability update
 
 > AXION is an API-backed CLI application. You must provide credentials for the selected model provider before chatting.
 
