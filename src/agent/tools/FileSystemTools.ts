@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { AgentTool, ToolResult } from '../../types';
+import { isPathWithinProject } from '../../config/paths';
 
 // Resolve a path against the workspace; enforce workspace scope when active.
 function resolvePath(input: string, ctx: { cwd: string; accessScope: string }): { ok: true; abs: string } | { ok: false; error: string } {
@@ -386,6 +387,11 @@ export const WriteFileTool: AgentTool = {
     if (!ctx.permissions.fileWrite) return { success: false, output: 'Permission denied: fileWrite is disabled. Enable it via /permissions.' };
     const resolved = resolvePath(String(args.path || ''), ctx);
     if (!resolved.ok) return { success: false, output: resolved.error };
+    // Project isolation: write_file is confined to the active project subtree.
+    // Reading files outside the project is allowed; writing outside is blocked.
+    if (ctx.projectRoot && !isPathWithinProject(ctx.projectRoot, resolved.abs)) {
+      return { success: false, output: `Project scope blocks write_file outside the project root: ${resolved.abs}` };
+    }
     const content = String(args.content ?? '');
     const existed = fs.existsSync(resolved.abs);
     if (existed) {
@@ -421,6 +427,10 @@ export const DeleteFileTool: AgentTool = {
     if (!ctx.permissions.fileWrite) return { success: false, output: 'Permission denied: fileWrite is disabled.' };
     const resolved = resolvePath(String(args.path || ''), ctx);
     if (!resolved.ok) return { success: false, output: resolved.error };
+    // Project isolation: delete_file is confined to the active project subtree.
+    if (ctx.projectRoot && !isPathWithinProject(ctx.projectRoot, resolved.abs)) {
+      return { success: false, output: `Project scope blocks delete_file outside the project root: ${resolved.abs}` };
+    }
     const ok = await confirmDangerous(ctx as never, `Delete file ${resolved.abs}? This cannot be undone.`);
     if (!ok) return { success: false, output: `[blocked] Deletion of ${resolved.abs} was not confirmed.` };
     try {

@@ -287,7 +287,7 @@ test('npm package metadata, lockfile, and public release version are synchronize
   const version = JSON.parse(fs.readFileSync(path.join(projectRoot, 'version.json'), 'utf8'));
   assert.equal(pkg.name, '@axion-neuralis/axion-ai-cli');
   assert.equal(pkg.author, 'axion');
-  assert.equal(pkg.version, '1.1.0');
+  assert.equal(pkg.version, '1.1.2');
   assert.equal(lock.name, pkg.name);
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].name, pkg.name);
@@ -304,7 +304,7 @@ test('CLI version command starts without entering the interactive REPL', () => {
     env: { ...process.env },
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^1\.1\.0\s*$/);
+  assert.match(result.stdout, /^1\.1\.2\s*$/);
 });
 
 test('npmjs installer delegates installation to the official npm registry', () => {
@@ -990,10 +990,10 @@ test('existing English and Indonesian i18n dictionaries have identical key cover
 });
 
 // ===================== v1.1.0 tests =====================
-test('v1.1.0: version reports 1.1.0', () => {
+test('v1.1.2: version reports 1.1.2', () => {
   const { spawnSync } = require('node:child_process');
   const r = spawnSync(process.execPath, ['dist/index.js', '--version'], { encoding: 'utf8' });
-  assert.match(r.stdout.trim(), /^1\.1\.0$/);
+  assert.match(r.stdout.trim(), /^1\.1\.2$/);
 });
 
 test('v1.1.0: --help lists new flags and project commands', () => {
@@ -1018,7 +1018,7 @@ test('v1.1.0: ConfigManager defaults include vectorMemory, personalization ON, e
   assert.ok(Array.isArray(cfg.embeddingProviders));
 });
 
-test('v1.1.0: ProjectStore create maps structure, refresh detects, delete cleans up', () => {
+test('v1.1.2: ProjectStore create does not map structure (lazy explore), refresh detects, delete cleans up', () => {
   const { ProjectStore } = require('../dist/storage/ProjectStore');
   const store = new ProjectStore();
   const projRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'axion-proj-'));
@@ -1028,6 +1028,14 @@ test('v1.1.0: ProjectStore create maps structure, refresh detects, delete cleans
   const meta = store.create('Test Project', projRoot, false); // isolated
   assert.equal(meta.useGlobalMemory, false); // FINAL flag persisted
   assert.ok(meta.slug);
+  // create() no longer maps structure lazily; loadStructure returns null until refreshStructure is called.
+  assert.equal(store.loadStructure(meta), null);
+  // exploreTopLevel returns immediate children only (lightweight).
+  const exploration = store.exploreTopLevel(meta);
+  assert.ok(exploration.entries.length >= 2); // README.md + src/
+  // refreshStructure maps the full tree
+  const r1 = store.refreshStructure(meta);
+  assert.equal(r1.changed, true);
   const structure = store.loadStructure(meta);
   assert.ok(structure);
   assert.equal(structure.type, 'directory');

@@ -194,7 +194,7 @@ export class REPL implements ReplLike {
     };
     process.stdin.on('keypress', onEsc);
     try {
-      const reply = await this.agent.chat(this.history, systemPrompt);
+      const reply = await this.agent.chat(this.history, systemPrompt, this.activeProject?.rootPath ?? undefined);
       this.stopStatus();
       this.print(chalk.green('AXION ❯ ') + reply);
       // Auto-summarize into long-term memory every N user messages.
@@ -257,16 +257,27 @@ export class REPL implements ReplLike {
     }
   }
 
-  // v1.1.0: attach to a project (refresh its structure, announce scope).
+  // v1.1.2: attach to a project with lightweight top-level exploration only.
+  // The AI explores the project root once at chat start; no recursive real-time
+  // mapping of the whole tree. Write ops are confined to the project subtree.
   openProject(meta: ProjectMeta): void {
     this.activeProject = meta;
     try {
-      const { changed } = this.projects.refreshStructure(meta);
+      const exploration = this.projects.exploreTopLevel(meta);
       this.print(chalk.cyan(`Project "${meta.name}" attached [${meta.slug}] — root: ${meta.rootPath}`));
       this.print(chalk.dim(`  Memory: ${meta.useGlobalMemory ? 'shared with global (FINAL)' : 'fully isolated (FINAL)'}`));
-      this.print(chalk.dim(`  Structure mapping: ${changed ? 'refreshed (changed on disk)' : 'up to date'}`));
+      if (exploration.error) {
+        this.print(chalk.yellow(`  ${exploration.error}`));
+      } else {
+        const dirs = exploration.entries.filter((e) => e.type === 'directory').map((e) => e.name);
+        const files = exploration.entries.filter((e) => e.type === 'file').map((e) => e.name);
+        this.print(chalk.dim(`  Top-level: ${dirs.length} directories, ${files.length} files`));
+        if (dirs.length) this.print(chalk.dim(`  Directories: ${dirs.join(', ')}`));
+        if (files.length) this.print(chalk.dim(`  Files: ${files.join(', ')}`));
+      }
       const instructions = this.projects.readInstructions(meta);
       if (instructions) this.print(chalk.dim(`  Project instructions: ${instructions.split('\n')[0].slice(0, 80)}…`));
+      this.print(chalk.dim(`  Write scope: confined to ${meta.rootPath}`));
     } catch (error: unknown) {
       log.error(`openProject failed: ${error instanceof Error ? error.message : String(error)}`);
     }

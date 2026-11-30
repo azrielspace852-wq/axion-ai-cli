@@ -46,6 +46,7 @@ export interface ToolExecutionContext {
   permissions: PermissionSettings;
   cwd: string;
   accessScope: AccessScope;
+  projectRoot?: string; // absolute path of the active project folder; write ops are confined to this subtree
   notice?: (msg: string) => void;
   confirm?: (question: string) => Promise<boolean>; // explicit Yes/No confirmation for dangerous actions
   abortSignal?: AbortSignal;                         // cancellation (ESC)

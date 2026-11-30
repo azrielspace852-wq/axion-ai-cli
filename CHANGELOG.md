@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.2 — 2026-11-09
+
+### Changed
+- **Project feature:** `openProject()` now performs lightweight top-level exploration only (one level deep) via `exploreTopLevel()` instead of the heavy recursive `refreshStructure()` that mapped the entire project tree in real time. The AI sees the project root once at chat start — directories and files at the top level — without a full recursive walk (REPL.ts, ProjectStore.ts).
+- **Project write isolation:** `write_file` and `delete_file` are now confined to the active project subtree via `isPathWithinProject()`. Reading or copying files outside the project is allowed; writing or deleting outside the project root is blocked (FileSystemTools.ts, paths.ts).
+- **`ToolExecutionContext`** now carries an optional `projectRoot` field. `Agent.chat()` accepts a `projectRoot` parameter and forwards it to tools so write ops are confined to the project subtree (types.ts, Agent.ts).
+- **`ProjectStore.create()`** no longer calls `refreshStructure()` at creation time, avoiding a heavy recursive walk. Structure is explored lazily on first open via `exploreTopLevel()` (ProjectStore.ts).
+- Version bumped to `1.1.2` (banner.ts, package.json).
+
 ## 1.1.0 — 2026-11-09
 
 ### Fixed

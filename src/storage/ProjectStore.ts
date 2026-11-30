@@ -114,7 +114,9 @@ export class ProjectStore {
     writeJsonAtomically(projectMetaFile(meta.slug), meta);
   }
 
-  /** Create a new project. `useGlobalMemory` is FINAL and persisted immutably. */
+  /** Create a new project. `useGlobalMemory` is FINAL and persisted immutably.
+   *  Structure mapping is NOT created here (avoids heavy recursive walk).
+   *  It is explored lazily on first open via exploreTopLevel(). */
   create(name: string, rootPath: string, useGlobalMemory: boolean): ProjectMeta {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Project name cannot be empty.');
@@ -138,7 +140,6 @@ export class ProjectStore {
     };
     ensurePrivateDir(projectDir(slug));
     this.save(meta);
-    this.refreshStructure(meta);
     return meta;
   }
 
@@ -231,5 +232,40 @@ export class ProjectStore {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Lightweight exploration of the project root: only immediate children (one level deep).
+   * Called once when a project is opened in chat, so the AI can see the environment
+   * without a heavy recursive walk of the whole tree.
+   */
+  exploreTopLevel(meta: ProjectMeta): { root: string; entries: { name: string; type: 'file' | 'directory'; size?: number }[]; error?: string } {
+    const root = meta.rootPath;
+    if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+      return { root, entries: [], error: `Project root does not exist or is not a directory: ${root}` };
+    }
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(root, { withFileTypes: true });
+    } catch (error) {
+      return { root, entries: [], error: `Cannot read project root: ${error instanceof Error ? error.message : String(error)}` };
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    const result: { name: string; type: 'file' | 'directory'; size?: number }[] = [];
+    const IGNORED = new Set(['.git', 'node_modules', '.cache', '.next', 'coverage', '__pycache__', 'dist', 'build']);
+    for (const entry of entries) {
+      if (IGNORED.has(entry.name)) continue;
+      const full = path.join(root, entry.name);
+      let size: number | undefined;
+      if (entry.isFile()) {
+        try { size = fs.statSync(full).size; } catch { /* best effort */ }
+      }
+      result.push({
+        name: entry.name,
+        type: entry.isDirectory() ? 'directory' : 'file',
+        ...(size !== undefined ? { size } : {}),
+      });
+    }
+    return { root, entries: result };
   }
 }

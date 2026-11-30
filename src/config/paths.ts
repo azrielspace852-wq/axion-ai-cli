@@ -1,3 +1,4 @@
+import fs from 'fs';
 import os from 'os';
 import path from 'path';
 // AXION_DATA_DIR allows portable/test installations to keep data outside the default home folder.
@@ -50,4 +51,29 @@ export function slugifyProjectName(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
   return base || 'project';
+}
+
+/** Returns true when `target` is inside `root` (or equals `root`). Uses realpath for both sides
+ *  to defeat symlink escape attempts. Returns false if either path does not exist yet
+ *  (in which case the closest existing ancestor is used). */
+export function isPathWithinProject(root: string, target: string): boolean {
+  try {
+    const realRoot = fs.realpathSync(root);
+    let realTarget: string;
+    try {
+      realTarget = fs.realpathSync(target);
+    } catch {
+      // Target may not exist yet; resolve against its closest existing ancestor.
+      let ancestor = target;
+      while (!fs.existsSync(ancestor)) {
+        const parent = path.dirname(ancestor);
+        if (parent === ancestor) return false;
+        ancestor = parent;
+      }
+      realTarget = fs.realpathSync(ancestor);
+    }
+    return realTarget === realRoot || realTarget.startsWith(`${realRoot}${path.sep}`);
+  } catch {
+    return false;
+  }
 }

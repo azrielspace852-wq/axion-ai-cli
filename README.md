@@ -9,7 +9,7 @@
 A terminal-based AI agent published by **AXION Neuralis**. AXION provides an interactive command-line interface, model-provider integration, tool calling, web search, page extraction, conversation history, and local long-term memory.
 
 **npm package:** [`@axion-neuralis/axion-ai-cli`](https://www.npmjs.com/package/@axion-neuralis/axion-ai-cli)  
-**Release target:** `1.1.0` — feature and reliability update
+**Release target:** `1.1.2` — project exploration and write-isolation update
 
 > AXION is an API-backed CLI application. You must provide credentials for the selected model provider before chatting.
 
@@ -182,6 +182,14 @@ Dangerous commands — `rm -rf`, `git push` (including `--force`), `sudo`, `mkfs
 - **Always Deny**: dangerous actions are blocked entirely.
 
 Overwriting an existing file via `write_file` and any `delete_file` are also treated as dangerous and follow the same policy. When no confirmation channel is available (non-interactive), dangerous actions are refused by default.
+
+## Project isolation and exploration (v1.1.2)
+
+When a project is attached (`/conversation` → open/create project), AXION performs a **lightweight top-level exploration** of the project root once at chat start. It lists immediate directories and files only — no recursive real-time mapping of the entire tree. This avoids the heavy `refreshStructure()` walk that previously scanned every subfolder on every open.
+
+**Write isolation:** `write_file` and `delete_file` are confined to the active project subtree. The AI can read or copy files outside the project, but cannot write, create, or delete files outside the project root. Read operations outside the project remain allowed.
+
+The project root path is stored in project metadata and passed to every tool call as `projectRoot`. Tool results respect this boundary: any write/delete attempt outside the project root returns a scope-blocked error instead of modifying the filesystem.
 
 The `/access` command (with `/acces` retained as a compatibility alias) controls the agent policy and the shell tool working-directory restriction. Workspace scope checks the requested shell working directory, but it is **not an OS-level sandbox**: arbitrary shell commands can still access paths available to the current OS user. Do not treat workspace scope as a security boundary. Global scope tells the agent that broader filesystem operations are allowed when otherwise permitted.
 

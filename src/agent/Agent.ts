@@ -167,7 +167,7 @@ export class Agent {
     return parts.join('\n');
   }
 
-  async chat(history: ChatMessage[], systemPrompt: string): Promise<string> {
+  async chat(history: ChatMessage[], systemPrompt: string, projectRoot?: string): Promise<string> {
     const cfg = this.getConfig();
     if (!this.hasApiKey(cfg)) {
       throw new Error('No API key configured. Use /api-key to set it.');
@@ -181,6 +181,7 @@ export class Agent {
       permissions: cfg.permissions,
       cwd: process.cwd(),
       accessScope: cfg.accessScope,
+      projectRoot,
       notice: this.notice,
       confirm: this.confirmFn,
       abortSignal: signal,
