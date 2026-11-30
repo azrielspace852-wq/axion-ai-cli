@@ -530,7 +530,10 @@ export async function handleConversation(ctx: CommandContext): Promise<HandlerRe
     else ctx.repl.print('Failed to open conversation.');
   } else if (actions === 3) {
     const confirm = await choose(ctx, `Delete "${conversation['conversation-name']}"?`, ['Delete', 'Cancel']);
-    if (confirm === 0) { ctx.conversations.delete(conversation['conversation-id']); ctx.repl.print('Conversation deleted.'); }
+    if (confirm === 0) {
+      const ok = ctx.conversations.delete(conversation['conversation-id']);
+      ctx.repl.print(ok ? 'Conversation deleted.' : 'Delete failed.');
+    }
   } else {
     const destination = ctx.conversations.backup(conversation['conversation-id']);
     ctx.repl.print(destination ? `Backed up to ${destination}` : 'Backup failed.');

@@ -158,15 +158,16 @@ export class VectorMemoryStore {
       // local mode: VectoriaDB TFIDF
       const ok = await this.ensureDb();
       if (ok && this.db) {
+        // Persist to the JSON mirror first so it is the source of truth.
+        // VectoriaDB is an optimization layer; if it fails we still have the entry on disk.
+        const file = this.loadFile();
+        file.entries.push(entry);
+        this.saveFile(file);
         const db = this.db as { add?: (id: string, text: string, meta: unknown) => Promise<unknown> };
         if (typeof db.add === 'function') {
           await db.add(id, trimmed, { ...metadata, namespace: this.namespace });
-          // Also keep a plain-text mirror for the keyword fallback path.
-          const file = this.loadFile();
-          file.entries.push(entry);
-          this.saveFile(file);
-          return id;
         }
+        return id;
       }
       // Fallback: plain JSON store (keyword search later).
       const file = this.loadFile();

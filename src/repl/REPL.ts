@@ -212,6 +212,8 @@ export class REPL implements ReplLike {
       for (const message of this.history.slice(generatedStart)) {
         this.bufferMessage(message.role, message.content, message);
       }
+      // Persist every exchange immediately so a crash cannot lose conversation data.
+      this.flushConversation();
     }
   }
   // Summarize the recent exchange and persist it (summarized, never raw) to MemoryStore.
@@ -581,9 +583,11 @@ export class REPL implements ReplLike {
 
   resetContext(): void {
     this.history = [];
-    // Also reset the buffered messages of the current conversation so /clear
-    // truly clears the chat/context (not only the screen).
-    if (this.conversation) this.conversation.messages = [];
+    // Persist the current conversation before clearing the in-memory context,
+    // so /clear does not discard previously saved messages on disk.
+    // Only the agent's working context (this.history) is cleared; the
+    // conversation file on disk is preserved.
+    this.flushConversation();
   }
 
   openConversation(id: string): boolean {

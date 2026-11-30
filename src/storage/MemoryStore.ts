@@ -122,7 +122,7 @@ export class MemoryStore {
   }
   clear(): void {
     this.ensure();
-    for (const file of fs.readdirSync(this.memoryDir).filter((name) => name.endsWith('.json'))) {
+    for (const file of fs.readdirSync(this.memoryDir).filter((name) => name.endsWith('.json') && UUID_PATTERN.test(name.slice(0, -5)))) {
       fs.unlinkSync(path.join(this.memoryDir, file));
     }
   }

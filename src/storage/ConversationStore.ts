@@ -21,6 +21,8 @@ export interface ConversationFile {
   messages: ConversationMessage[];
 }
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Maksimal ukuran konten per pesan (1 MiB) untuk mencegah DoS melalui pesan berukuran besar.
+const MAX_MESSAGE_CONTENT_SIZE = 1024 * 1024;
 function isConversationFile(value: unknown): value is ConversationFile {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const doc = value as Record<string, unknown>;
@@ -63,6 +65,11 @@ export class ConversationStore {
   write(doc: ConversationFile): void {
     this.ensure();
     if (!isConversationFile(doc)) throw new Error('Invalid conversation data.');
+    for (const msg of doc.messages) {
+      if (typeof msg.content === 'string' && msg.content.length > MAX_MESSAGE_CONTENT_SIZE) {
+        throw new Error(`Message content exceeds ${MAX_MESSAGE_CONTENT_SIZE} bytes limit.`);
+      }
+    }
     writeJsonAtomically(this.fileFor(doc['conversation-id']), doc);
   }
   load(id: string): ConversationFile | null {
@@ -93,12 +100,17 @@ export class ConversationStore {
       return lastB.localeCompare(lastA);
     });
   }
-  delete(id: string): void {
+  delete(id: string): boolean {
     try {
       const filePath = this.fileFor(id);
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+        return true;
+      }
+      return false;
     } catch {
       // Invalid IDs are ignored; callers cannot use this method to escape the data directory.
+      return false;
     }
   }
   rename(id: string, newName: string): ConversationFile | null {
@@ -115,7 +127,8 @@ export class ConversationStore {
     if (!doc) return null;
     const dir = path.join(this.baseDir, 'backups');
     ensurePrivateDir(dir);
-    const dest = path.join(dir, `${id}.backup.json`);
+    const timestamp = Date.now();
+    const dest = path.join(dir, `${id}.backup.${timestamp}.json`);
     writeJsonAtomically(dest, doc);
     return dest;
   }
@@ -125,6 +138,9 @@ export class ConversationStore {
     content: string,
     metadata: Partial<ChatMessage> = {},
   ): void {
+    if (typeof content === 'string' && content.length > MAX_MESSAGE_CONTENT_SIZE) {
+      throw new Error(`Message content exceeds ${MAX_MESSAGE_CONTENT_SIZE} bytes limit.`);
+    }
     const nextNumber = doc.messages.reduce((max, item) => Math.max(max, item['message-number']), 0) + 1;
     doc.messages.push({
       'message-number': nextNumber,

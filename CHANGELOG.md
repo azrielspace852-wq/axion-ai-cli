@@ -3,12 +3,19 @@
 ## 1.1.0 — 2026-11-09
 
 ### Fixed
+- **Critical:** `resetContext()` now flushes the current conversation to disk before clearing the in-memory agent context, so `/clear` no longer discards previously saved messages (REPL.ts). Previously `this.conversation.messages = []` was set without flushing, and a subsequent `exit()` would overwrite the disk file with an empty array, permanently losing conversation history.
+- **Critical:** `sendToAgent()` now calls `flushConversation()` at the end of every `try/finally` block, so every user/AI message exchange is persisted to disk immediately instead of only at session boundaries (REPL.ts). A crash can now lose at most one message instead of the entire history since the last flush.
 - **Critical:** Tool-call loop guard and per-request budget now immediately stop remaining batch tool-calls when safety is active (Agent.ts). Previously `continue` only skipped one iteration, allowing the remaining batch to still execute and exceed quota.
 - **Medium:** `effectiveModel()` no longer forces the custom provider's `defaultModel` when the user explicitly picks the default base model (`gemini-3.5-flash`). `defaultModel` is only applied when `!cfg.model` (Agent.ts).
 - **Medium:** `handleProvider` no longer overwrites the user's model with the custom provider's `defaultModel` when a model is already set (handlers.ts).
 - **Medium:** `exitTakeover()` no longer overwrites the input-line prompt with manual `process.stdout.write` before `rl.prompt()`, preventing display duplication/corruption (REPL.ts).
 - **High:** `/api-key` now saves the API key to the correct provider according to `activeProvider`: `google-ai-studio` → `google.apiKey`, `openai-compatible` → `openaiCompatible.apiKey`, and custom provider → the active `customProviders[].apiKey` entry. Previously custom provider was always handled by the `else` branch that overwrote `google.apiKey`, so the custom provider key was not saved and requests failed (handlers.ts).
+- **Medium:** `VectorMemoryStore.add()` now persists to the JSON mirror first, then adds to VectoriaDB. JSON is the source of truth; VectoriaDB is an optimization layer. If VectoriaDB fails, the entry is still saved on disk, preventing inconsistency between vector backend and keyword mirror (VectorMemoryStore.ts).
+- **Medium:** `MemoryStore.clear()` now only deletes files matching the UUID pattern (`*.json` with valid UUID name), preventing accidental deletion of non-memory JSON files in the same directory (MemoryStore.ts).
+- **Medium:** `ConversationStore.delete()` now returns `boolean` indicating whether the file was actually deleted. The `/delete conversation` command prints "Conversation deleted." on success or "Delete failed." on failure, instead of always claiming success (ConversationStore.ts, handlers.ts).
 - **Low:** `runUpdate()` now captures npm output (`stdio: ['ignore', 'pipe', 'pipe']` with `encoding: 'utf8'`) and displays `stderr`/`stdout` with AXION context when installation fails, plus a confirmation message on success (index.ts). Previously npm output was streamed directly without AXION diagnostics.
+- **Low:** `ConversationStore` now validates message content size (max 1 MiB per message) in both `appendMessage()` and `write()`, preventing denial-of-service via oversized messages (ConversationStore.ts).
+- **Low:** `ConversationStore.backup()` now includes a timestamp in the backup filename (`<id>.backup.<timestamp>.json`), preventing an existing backup from being silently overwritten when backing up the same conversation twice (ConversationStore.ts).
 
 ## 1.0.2 — 2026-11-09
 
