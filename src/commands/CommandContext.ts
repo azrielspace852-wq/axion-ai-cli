@@ -1,8 +1,10 @@
-import type { AxionConfig } from '../types';
+import type { AxionConfig, ProjectMeta } from '../types';
 import type { ConfigManager } from '../config/ConfigManager';
 import type { ConversationStore } from '../storage/ConversationStore';
 import type { MemoryStore } from '../storage/MemoryStore';
 import type { Agent } from '../agent/Agent';
+import type { ProjectStore } from '../storage/ProjectStore';
+import type { VectorMemoryStore } from '../storage/VectorMemoryStore';
 export interface ReplLike {
   print(msg: string): void;
   question(q: string): Promise<string>;
@@ -29,6 +31,10 @@ export interface CommandContext {
   conversations: ConversationStore;
   memories: MemoryStore;
   agent: Agent;
+  // v1.1.0: project & vector-memory access for in-chat handlers
+  projects: ProjectStore;
+  vectorMemory: VectorMemoryStore;
+  activeProject: ProjectMeta | null; // null when outside a project (global scope)
 }
 export interface HandlerResult {
   exit?: boolean;

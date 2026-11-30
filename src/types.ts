@@ -111,6 +111,61 @@ export interface AxionConfig {
   maxInputTokens?: number;   // optional soft cap on input context (estimated as chars/4; oldest non-system messages trimmed first)
   maxOutputTokens?: number;  // optional cap forwarded to the provider as maxOutputTokens / max_tokens
   hasCompletedOnboarding: boolean;
+  // v1.1.0: personalization toggle (default ON; previously always active and non-disableable)
+  personalizationEnabled: boolean;
+  // v1.1.0: vector (long-term) memory configuration via VectoriaDB
+  vectorMemory: VectorMemoryConfig;
+  // v1.1.0: registered external embedding providers (OpenAI-compatible /embeddings endpoints)
+  embeddingProviders: EmbeddingProvider[];
+}
+
+// ---- v1.1.0: Project, vector-memory, and embedding-provider types ----
+
+/** A node in a mapped project folder tree (file or directory). */
+export interface StructureNode {
+  name: string;
+  type: 'file' | 'directory';
+  size?: number;
+  mtimeMs: number;
+  children?: StructureNode[];
+}
+
+/** Persisted metadata for one project. `useGlobalMemory` is FINAL/immutable after creation. */
+export interface ProjectMeta {
+  'project-id': string;          // stable UUID
+  slug: string;                  // filesystem-safe identifier, derived from name
+  name: string;                  // user-facing display name
+  rootPath: string;              // absolute path of the project folder on disk
+  createdAt: string;
+  updatedAt: string;
+  /** FINAL — cannot be changed after project creation.
+   *  true  = project memory shares the global namespace (data flows both ways).
+   *  false = project memory is fully isolated (no leakage out, no ingress from outside). */
+  useGlobalMemory: boolean;
+  /** Project-specific AI instructions, separate from global instructions. */
+  instructions: string;
+  /** Cached structure mapping fingerprint (max mtime) for cheap change detection. */
+  structureFingerprint?: string;
+}
+
+export type EmbeddingProviderTransport = 'openai-compatible';
+export interface EmbeddingProvider {
+  id: string;            // unique slug
+  name: string;          // display name
+  transport: EmbeddingProviderTransport;
+  baseUrl: string;       // base URL; /embeddings is appended
+  apiKey: string;
+  defaultModel?: string; // embedding model id selected by default for this provider
+}
+
+export type VectorEmbeddingMode = 'local' | 'external';
+export interface VectorMemoryConfig {
+  enabled: boolean;              // master toggle for vector memory
+  mode: VectorEmbeddingMode;     // 'local' (VectoriaDB-downloaded model) | 'external' (API provider)
+  embeddingModel: string;        // active embedding model id / name
+  embeddingProviderId?: string;  // selected external embedding provider id (when mode === 'external')
+  localModelDownloaded: boolean; // whether a local embedding model has been downloaded
+  dimensions?: number;           // cached vector dimension count
 }
 
 // Streaming chunk events emitted by providers (used for the dynamic status indicator).
@@ -173,7 +228,17 @@ export const THINKING_BUDGET: Record<Exclude<ThinkingLevel, 'off'>, number> = {
 };
 
 export const USER_AGENT =
-  'Mozilla/5.0 (compatible; AxionAICLI/1.0.2; +https://github.com/azrielspace852-wq/axion-ai-agents-cli)';
+  'Mozilla/5.0 (compatible; AxionAICLI/1.1.0; +https://github.com/azrielspace852-wq/axion-ai-agents-cli)';
+
+// v1.1.0 defaults: vector memory OFF by default (opt-in), personalization ON by default.
+export const DEFAULT_VECTOR_MEMORY: VectorMemoryConfig = {
+  enabled: false,
+  mode: 'local',
+  embeddingModel: 'tfidf',
+  embeddingProviderId: undefined,
+  localModelDownloaded: false,
+  dimensions: undefined,
+};
 
 export const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';

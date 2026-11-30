@@ -1,9 +1,11 @@
 import readline from 'readline';
 import chalk from 'chalk';
-import { ChatMessage } from '../types';
+import { ChatMessage, ProjectMeta } from '../types';
 import { ConfigManager } from '../config/ConfigManager';
 import { ConversationStore, ConversationFile, ConversationMessage } from '../storage/ConversationStore';
 import { MemoryStore } from '../storage/MemoryStore';
+import { ProjectStore } from '../storage/ProjectStore';
+import { VectorMemoryStore } from '../storage/VectorMemoryStore';
 import { Agent } from '../agent/Agent';
 import { CommandRouter, COMMAND_LIST } from '../commands/CommandRouter';
 import { CommandContext, ReplLike } from '../commands/CommandContext';
@@ -32,6 +34,8 @@ export class REPL implements ReplLike {
   private onLineBound!: (line: string) => void;
   private onKeypressBound!: (str: string, key: { name?: string; ctrl?: boolean; meta?: boolean; shift?: boolean }) => void;
   private basePrompt = '';
+  // v1.1.0: active project context (null = global scope).
+  private activeProject: ProjectMeta | null = null;
   // Command-suggestion takeover state
   private takeover = false;
   private takeoverLine = '';
@@ -47,17 +51,21 @@ export class REPL implements ReplLike {
     private conversations: ConversationStore,
     private memories: MemoryStore,
     private agent: Agent,
+    private projects: ProjectStore,
+    private vectorMemory: VectorMemoryStore,
+    initialProject: ProjectMeta | null = null,
   ) {
     setLanguage(cfgMgr.get().language);
     this.agent.setNotice((message) => this.notice(localizeUiText(message)));
     this.agent.setStatus((phase, detail) => this.updateStatus(phase, detail));
+    if (initialProject) this.activeProject = initialProject;
   }
 
   async start(): Promise<void> {
     // Normal terminal mode: no alt-screen, no absolute positioning. Replies
     // scroll naturally above a persistent input prompt.
     printBanner();
-    this.basePrompt = chalk.cyan(t('prompt'));
+    this.basePrompt = chalk.cyan(this.promptLabel());
     readline.emitKeypressEvents(process.stdin);
     this.rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
     this.rl.setPrompt(this.basePrompt);
@@ -92,6 +100,7 @@ export class REPL implements ReplLike {
     }
 
     this.newConversation();
+    if (this.activeProject) this.openProject(this.activeProject);
     this.print(chalk.dim(t('greeting')) + '\n');
     if (this.cfgMgr.needsOnboarding()) {
       this.print(chalk.cyan(localizeUiText('First launch — quick command reference:')));
@@ -132,6 +141,9 @@ export class REPL implements ReplLike {
       conversations: this.conversations,
       memories: this.memories,
       agent: this.agent,
+      projects: this.projects,
+      vectorMemory: this.vectorMemory,
+      activeProject: this.activeProject,
     };
   }
 
@@ -154,7 +166,7 @@ export class REPL implements ReplLike {
     } finally {
       this.handling = false;
       if (this.running) {
-        this.basePrompt = chalk.cyan(t('prompt'));
+        this.basePrompt = chalk.cyan(this.promptLabel());
         this.rl.setPrompt(this.basePrompt);
         this.rl.prompt();
       }
@@ -241,6 +253,31 @@ export class REPL implements ReplLike {
     } catch (error: unknown) {
       log.error(`flushConversation failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  // v1.1.0: attach to a project (refresh its structure, announce scope).
+  openProject(meta: ProjectMeta): void {
+    this.activeProject = meta;
+    try {
+      const { changed } = this.projects.refreshStructure(meta);
+      this.print(chalk.cyan(`Project "${meta.name}" attached [${meta.slug}] — root: ${meta.rootPath}`));
+      this.print(chalk.dim(`  Memory: ${meta.useGlobalMemory ? 'shared with global (FINAL)' : 'fully isolated (FINAL)'}`));
+      this.print(chalk.dim(`  Structure mapping: ${changed ? 'refreshed (changed on disk)' : 'up to date'}`));
+      const instructions = this.projects.readInstructions(meta);
+      if (instructions) this.print(chalk.dim(`  Project instructions: ${instructions.split('\n')[0].slice(0, 80)}…`));
+    } catch (error: unknown) {
+      log.error(`openProject failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  getActiveProject(): ProjectMeta | null {
+    return this.activeProject;
+  }
+
+  private promptLabel(): string {
+    const base = t('prompt');
+    if (this.activeProject) return chalk.yellow(`[${this.activeProject.name}] `) + base;
+    return base;
   }
 
   // ---- Dynamic status line (replaces the static "thinking..." spinner) ----

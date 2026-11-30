@@ -5,15 +5,20 @@ import {
   MEMORY_DIR,
   CONVERSATIONS_DIR,
   INSTRUCTIONS_DIR,
+  PROJECTS_DIR,
+  VECTOR_MEMORY_DIR,
 } from './paths';
 import {
   AxionConfig,
   DEFAULT_PERMISSIONS,
   DEFAULT_MODEL_ID,
+  DEFAULT_VECTOR_MEMORY,
   ThinkingLevel,
   CustomModel,
   CustomProvider,
   DangerousActionPolicy,
+  EmbeddingProvider,
+  VectorMemoryConfig,
 } from '../types';
 import { ensurePrivateDir, writeJsonAtomically } from '../utils/jsonFile';
 
@@ -37,6 +42,10 @@ export const DEFAULT_CONFIG: AxionConfig = {
   maxInputTokens: undefined,
   maxOutputTokens: undefined,
   hasCompletedOnboarding: false,
+  // v1.1.0: personalization defaults to ON (was previously always-on and non-disableable)
+  personalizationEnabled: true,
+  vectorMemory: { ...DEFAULT_VECTOR_MEMORY },
+  embeddingProviders: [],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,6 +102,48 @@ function parseCustomProviders(value: unknown): CustomProvider[] {
   return out;
 }
 
+// v1.1.0: parse external embedding providers (OpenAI-compatible /embeddings endpoints).
+function parseEmbeddingProviders(value: unknown): EmbeddingProvider[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: EmbeddingProvider[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const id = typeof item.id === 'string' ? item.id.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-') : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    if (typeof item.baseUrl !== 'string' || !isValidProviderEndpoint(item.baseUrl.trim())) continue;
+    out.push({
+      id,
+      name: (typeof item.name === 'string' && item.name.trim()) ? item.name.trim() : id,
+      transport: 'openai-compatible',
+      baseUrl: item.baseUrl.trim().replace(/\/$/, ''),
+      apiKey: typeof item.apiKey === 'string' ? item.apiKey : '',
+      ...(typeof item.defaultModel === 'string' && item.defaultModel.trim() ? { defaultModel: item.defaultModel.trim() } : {}),
+    });
+  }
+  return out;
+}
+
+// v1.1.0: normalize vector-memory configuration; unknown values fall back to safe defaults.
+function parseVectorMemory(value: unknown): VectorMemoryConfig {
+  const parsed = isRecord(value) ? value : {};
+  const mode = parsed.mode === 'external' ? 'external' : 'local';
+  const providerId = typeof parsed.embeddingProviderId === 'string' && parsed.embeddingProviderId.trim()
+    ? parsed.embeddingProviderId.trim() : undefined;
+  const dimensions = typeof parsed.dimensions === 'number' && Number.isFinite(parsed.dimensions) && parsed.dimensions > 0
+    ? Math.floor(parsed.dimensions) : undefined;
+  return {
+    enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_VECTOR_MEMORY.enabled,
+    mode,
+    embeddingModel: typeof parsed.embeddingModel === 'string' && parsed.embeddingModel.trim()
+      ? parsed.embeddingModel.trim() : DEFAULT_VECTOR_MEMORY.embeddingModel,
+    embeddingProviderId: providerId,
+    localModelDownloaded: typeof parsed.localModelDownloaded === 'boolean' ? parsed.localModelDownloaded : false,
+    dimensions,
+  };
+}
+
 const BUILTIN_PROVIDERS = new Set(['google-ai-studio', 'openai-compatible']);
 
 function normalizeConfig(value: unknown, existingConfig: boolean): AxionConfig {
@@ -102,6 +153,7 @@ function normalizeConfig(value: unknown, existingConfig: boolean): AxionConfig {
   const permissions = isRecord(parsed.permissions) ? parsed.permissions : {};
   const customProviders = parseCustomProviders(parsed.customProviders);
   const customProviderIds = new Set(customProviders.map((p) => p.id));
+  const embeddingProviders = parseEmbeddingProviders(parsed.embeddingProviders);
 
   // activeProvider: a built-in id OR a custom-provider id; anything else resets to default.
   let activeProvider: string = DEFAULT_CONFIG.activeProvider;
@@ -158,6 +210,20 @@ function normalizeConfig(value: unknown, existingConfig: boolean): AxionConfig {
     hasCompletedOnboarding: typeof parsed.hasCompletedOnboarding === 'boolean'
       ? parsed.hasCompletedOnboarding
       : existingConfig,
+    // v1.1.0: personalization defaults ON; only an explicit false disables it.
+    personalizationEnabled: typeof parsed.personalizationEnabled === 'boolean'
+      ? parsed.personalizationEnabled
+      : true,
+    embeddingProviders,
+    vectorMemory: (() => {
+      const vm = parseVectorMemory(parsed.vectorMemory);
+      // An external mode without a registered provider id falls back to local mode.
+      const ids = new Set(embeddingProviders.map((p) => p.id));
+      if (vm.mode === 'external' && (!vm.embeddingProviderId || !ids.has(vm.embeddingProviderId))) {
+        return { ...vm, mode: 'local', embeddingProviderId: undefined };
+      }
+      return vm;
+    })(),
     permissions: {
       webAccess: typeof permissions.webAccess === 'boolean' ? permissions.webAccess : DEFAULT_PERMISSIONS.webAccess,
       searchAccess: typeof permissions.searchAccess === 'boolean' ? permissions.searchAccess : DEFAULT_PERMISSIONS.searchAccess,
@@ -175,7 +241,7 @@ export class ConfigManager {
     this.config = this.load();
   }
   private ensureDirs(): void {
-    for (const dir of [AXN_DIR, MEMORY_DIR, CONVERSATIONS_DIR, INSTRUCTIONS_DIR]) {
+    for (const dir of [AXN_DIR, MEMORY_DIR, CONVERSATIONS_DIR, INSTRUCTIONS_DIR, PROJECTS_DIR, VECTOR_MEMORY_DIR]) {
       ensurePrivateDir(dir);
     }
   }

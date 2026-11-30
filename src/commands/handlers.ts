@@ -7,6 +7,7 @@ import {
   ThinkingLevel,
   PermissionSettings,
   maskApiKey,
+  EmbeddingProvider,
 } from '../types';
 import { t, setLanguage } from '../i18n';
 
@@ -247,9 +248,14 @@ export async function handleMemory(ctx: CommandContext): Promise<HandlerResult |
     topic.memories.forEach((entry) => ctx.repl.print(chalk.dim(`  ${entry['memory-number']}. ${entry.content}`)));
   });
   const action = await choose(ctx, 'Memory actions', [
-    'Add memory', 'Edit memory entry', 'Delete memory entry', 'Rename topic', 'Delete topic', 'Clear all memory', 'Cancel',
+    'Add memory', 'Edit memory entry', 'Delete memory entry', 'Rename topic', 'Delete topic', 'Clear all memory',
+    'Vector memory & personalization (v1.1)', 'Cancel',
   ]);
-  if (action === null || action === 6) return;
+  if (action === null || action === 7) return;
+  if (action === 6) {
+    await handleVectorMemorySettings(ctx);
+    return;
+  }
   if (action === 5) {
     const confirm = await choose(ctx, 'Delete every saved memory?', ['Delete all', 'Cancel']);
     if (confirm === 0) { ctx.memories.clear(); ctx.repl.print('All memory cleared.'); }
@@ -664,4 +670,247 @@ export async function handleMaxToken(ctx: CommandContext): Promise<HandlerResult
 
 export async function handleExit(): Promise<HandlerResult> {
   return { exit: true };
+}
+
+// ============================================================================
+// v1.1.0: Embedding-provider management (/providers) — used by vector memory
+// external mode. Mirrors the custom-LLM-provider pattern (add/edit/delete/select).
+// ============================================================================
+function validSlug(value: string): boolean {
+  return /^[a-z0-9_-]{1,60}$/.test(value);
+}
+
+export async function handleProviders(ctx: CommandContext): Promise<HandlerResult | void> {
+  for (;;) {
+    const providers = ctx.config.embeddingProviders || [];
+    const active = ctx.config.vectorMemory.embeddingProviderId;
+    ctx.repl.print(chalk.bold('Embedding providers (for external vector memory)'));
+    if (!providers.length) ctx.repl.print(chalk.dim('(none configured — external mode requires at least one)'));
+    providers.forEach((p) => {
+      const mark = p.id === active ? chalk.green(' ● active') : '';
+      ctx.repl.print(`• ${p.name} (${p.id}) — ${p.baseUrl}${mark}`);
+    });
+    const action = await choose(ctx, 'Embedding provider actions', [
+      'Select active provider', 'Add provider', 'Edit provider', 'Delete provider', 'Back',
+    ]);
+    if (action === null || action === 4) return;
+    if (action === 1) { await addEmbeddingProvider(ctx); continue; }
+    if (!providers.length) { ctx.repl.print('No providers configured yet.'); continue; }
+    if (action === 0) {
+      const idx = await choose(ctx, 'Select active embedding provider', [
+        ...providers.map((p) => `${p.name} (${p.id})`), 'Cancel',
+      ]);
+      if (idx === null || idx >= providers.length) continue;
+      ctx.config.vectorMemory.embeddingProviderId = providers[idx].id;
+      ctx.config.vectorMemory.mode = 'external';
+      ctx.saveConfig();
+      ctx.vectorMemory.updateConfig(ctx.config.vectorMemory, providers[idx]);
+      ctx.repl.print(`Active embedding provider set to "${providers[idx].name}". Returning to vector memory / model selection…`);
+      // After selecting a provider, return to the previous page (vector memory menu)
+      // and direct the user to /models to pick the embedding model.
+      await selectEmbeddingModel(ctx, providers[idx]);
+      return;
+    }
+    const idx = await choose(ctx, 'Select a provider', [...providers.map((p) => `${p.name} (${p.id})`), 'Cancel']);
+    if (idx === null || idx >= providers.length) continue;
+    const provider = providers[idx];
+    if (action === 2) { await editEmbeddingProvider(ctx, provider); continue; }
+    if (action === 3) {
+      const confirm = await choose(ctx, `Delete embedding provider "${provider.name}"?`, ['Delete', 'Keep']);
+      if (confirm !== 0) continue;
+      ctx.config.embeddingProviders = providers.filter((p) => p.id !== provider.id);
+      if (ctx.config.vectorMemory.embeddingProviderId === provider.id) {
+        ctx.config.vectorMemory.embeddingProviderId = undefined;
+        ctx.config.vectorMemory.mode = 'local';
+      }
+      ctx.saveConfig();
+      ctx.repl.print(`Embedding provider "${provider.name}" deleted.`);
+    }
+  }
+}
+
+async function addEmbeddingProvider(ctx: CommandContext): Promise<void> {
+  const id = (await ctx.repl.question('Provider slug (lowercase a-z 0-9 _ -, e.g. openai-embeddings): ')).trim().toLowerCase();
+  if (!id || !validSlug(id)) return ctx.repl.print('Invalid slug. Use 1–60 chars: a-z, 0-9, underscore, hyphen.');
+  if ((ctx.config.embeddingProviders || []).some((p) => p.id === id)) return ctx.repl.print('A provider with that slug already exists.');
+  const name = (await ctx.repl.question('Display name: ')).trim() || id;
+  const baseUrl = (await ctx.repl.question('Base URL (OpenAI-compatible; /embeddings is appended): ')).trim();
+  if (!validHttpUrl(baseUrl)) return ctx.repl.print('Invalid base URL. Expected an absolute HTTP/HTTPS URL without credentials.');
+  const apiKey = (await ctx.repl.questionSecret('API key (blank for none): ')).trim();
+  const defaultModel = (await ctx.repl.question('Default embedding model id (optional, e.g. text-embedding-3-small): ')).trim();
+  const provider: EmbeddingProvider = {
+    id, name, transport: 'openai-compatible', baseUrl: baseUrl.replace(/\/$/, ''), apiKey,
+    ...(defaultModel ? { defaultModel } : {}),
+  };
+  ctx.config.embeddingProviders = [...(ctx.config.embeddingProviders || []), provider];
+  ctx.saveConfig();
+  ctx.repl.print(`Embedding provider "${name}" (${id}) added.`);
+}
+
+async function editEmbeddingProvider(ctx: CommandContext, provider: EmbeddingProvider): Promise<void> {
+  const name = (await promptValue(ctx, 'Display name', provider.name)).trim() || provider.name;
+  const baseUrl = (await promptValue(ctx, 'Base URL', provider.baseUrl)).trim();
+  if (baseUrl && !validHttpUrl(baseUrl)) return ctx.repl.print('Invalid base URL. No changes saved.');
+  const apiKey = (await ctx.repl.questionSecret(`API key (Enter to keep current ****${provider.apiKey.slice(-4) || ''}): `)).trim();
+  const defaultModel = (await promptValue(ctx, 'Default embedding model', provider.defaultModel || '')).trim();
+  provider.name = name;
+  if (baseUrl) provider.baseUrl = baseUrl.replace(/\/$/, '');
+  if (apiKey) provider.apiKey = apiKey;
+  provider.defaultModel = defaultModel || undefined;
+  ctx.saveConfig();
+  ctx.repl.print(`Embedding provider "${name}" updated.`);
+}
+
+/** After an external provider is chosen, direct the user to pick the embedding model (the /models step). */
+async function selectEmbeddingModel(ctx: CommandContext, provider: EmbeddingProvider): Promise<void> {
+  ctx.repl.print(chalk.cyan('Embedding model selection (/models step for vector memory)'));
+  const current = ctx.config.vectorMemory.embeddingModel;
+  const suggested = provider.defaultModel || current;
+  const model = (await ctx.repl.question(`Embedding model id for "${provider.name}" [${suggested}]: `)).trim() || suggested;
+  ctx.config.vectorMemory.embeddingModel = model;
+  ctx.config.vectorMemory.mode = 'external';
+  ctx.config.vectorMemory.embeddingProviderId = provider.id;
+  ctx.saveConfig();
+  ctx.vectorMemory.updateConfig(ctx.config.vectorMemory, provider);
+  ctx.repl.print(`Embedding model set to "${model}" via provider "${provider.name}". Vector memory is now external-mode.`);
+}
+
+// ============================================================================
+// v1.1.0: Project management (/projects) — in-chat list/open/create/delete/edit.
+// The immutable global-memory confirmation is asked at creation time.
+// ============================================================================
+export async function handleProjects(ctx: CommandContext): Promise<HandlerResult | void> {
+  for (;;) {
+    const projects = ctx.projects.list();
+    ctx.repl.print(chalk.bold('Projects'));
+    if (ctx.activeProject) {
+      ctx.repl.print(chalk.green(`Active: ${ctx.activeProject.name} [${ctx.activeProject.slug}] — root: ${ctx.activeProject.rootPath}`));
+      ctx.repl.print(chalk.dim(`  Memory: ${ctx.activeProject.useGlobalMemory ? 'shared with global (FINAL)' : 'isolated (FINAL)'}`));
+    } else {
+      ctx.repl.print(chalk.dim('(no active project — global scope)'));
+    }
+    if (!projects.length) ctx.repl.print(chalk.dim('(no projects yet)'));
+    projects.forEach((p) => {
+      const mark = ctx.activeProject && ctx.activeProject.slug === p.slug ? chalk.green(' ● active') : '';
+      ctx.repl.print(`• ${p.name} [${p.slug}] — ${p.useGlobalMemory ? 'global-memory' : 'isolated-memory'}${mark}`);
+    });
+    const action = await choose(ctx, 'Project actions', [
+      'Open project', 'Create project', 'Edit project instructions', 'Delete project', 'Close project (back to global)', 'Back',
+    ]);
+    if (action === null || action === 5) return;
+    if (action === 1) {
+      const name = (await ctx.repl.question('Project name: ')).trim();
+      if (!name) { ctx.repl.print('Cancelled.'); continue; }
+      const rootPath = (await ctx.repl.question(`Project folder (absolute path) [${process.cwd()}]: `)).trim() || process.cwd();
+      // FINAL confirmation: use global memory? Cannot be changed later.
+      const useGlobal = await ctx.repl.confirm('Apakah ingin menggunakan memori AI global? [y/n] — pilihan ini FINAL dan tidak dapat diubah.');
+      try {
+        const meta = ctx.projects.create(name, rootPath, useGlobal);
+        ctx.repl.print(`Project "${meta.name}" created (slug: ${meta.slug}). Memory mode: ${useGlobal ? 'shared/global' : 'isolated'}. Structure mapped.`);
+      } catch (error: unknown) {
+        ctx.repl.print(`Create failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      continue;
+    }
+    if (action === 4) {
+      if (!ctx.activeProject) { ctx.repl.print('No active project to close.'); continue; }
+      ctx.repl.print(`Closed project "${ctx.activeProject.name}". Returned to global scope. (Restart the CLI to fully detach.)`);
+      continue;
+    }
+    if (!projects.length) { ctx.repl.print('No projects yet. Create one first.'); continue; }
+    const idx = await choose(ctx, 'Select a project', [...projects.map((p) => `${p.name} [${p.slug}]`), 'Cancel']);
+    if (idx === null || idx >= projects.length) continue;
+    const meta = projects[idx];
+    if (action === 0) {
+      ctx.projects.refreshStructure(meta);
+      ctx.repl.print(`Opened project "${meta.name}". Structure refreshed. (Restart CLI with --open ${meta.slug} to attach fully.)`);
+      continue;
+    }
+    if (action === 2) {
+      const current = ctx.projects.readInstructions(meta);
+      ctx.repl.print(chalk.bold('Current project instructions:'));
+      ctx.repl.print(current || chalk.dim('(none)'));
+      const next = await ctx.repl.editMultiline('Edit project-specific AI instructions:', current);
+      if (next === null) { ctx.repl.print('Cancelled.'); continue; }
+      ctx.projects.writeInstructions(meta, next);
+      ctx.repl.print('Project instructions saved.');
+      continue;
+    }
+    if (action === 3) {
+      const confirm = await choose(ctx, `Delete project "${meta.name}" and ALL its isolated data?`, ['Delete', 'Keep']);
+      if (confirm !== 0) continue;
+      ctx.projects.delete(meta.slug);
+      ctx.repl.print(`Project "${meta.name}" deleted.`);
+    }
+  }
+}
+
+// ============================================================================
+// v1.1.0: Vector-memory & personalization submenu, reached from /memory.
+// Implements the flow: external → /providers → back → /models (embedding model).
+// ============================================================================
+export async function handleVectorMemorySettings(ctx: CommandContext): Promise<HandlerResult | void> {
+  for (;;) {
+    const vm = ctx.config.vectorMemory;
+    const stats = ctx.vectorMemory.stats();
+    ctx.repl.print(chalk.bold('Vector memory (long-term, via VectoriaDB)'));
+    ctx.repl.print(`  Enabled:      ${vm.enabled ? chalk.green('ON') : chalk.dim('OFF (opt-in)')}`);
+    ctx.repl.print(`  Mode:         ${vm.mode === 'external' ? 'external API' : 'local (VectoriaDB)'}`);
+    ctx.repl.print(`  Model:        ${vm.embeddingModel}`);
+    ctx.repl.print(`  Provider:     ${vm.embeddingProviderId || '(none — local)'}`);
+    ctx.repl.print(`  Entries:      ${stats.count}  backend: ${stats.backend}`);
+    ctx.repl.print(`  Personalization: ${ctx.config.personalizationEnabled ? chalk.green('ON (default)') : chalk.dim('OFF')}`);
+    const action = await choose(ctx, 'Vector memory & personalization', [
+      `Use vector memory: ${vm.enabled ? 'ON — tap to turn OFF' : 'OFF — tap to turn ON'}`,
+      'Select embedding model',
+      'Use local models (download via VectoriaDB)',
+      'Use external models (API) → /providers → /models',
+      'Toggle personalization (currently ON by default)',
+      'Back to memory menu',
+    ]);
+    if (action === null || action === 5) return;
+    if (action === 0) {
+      ctx.config.vectorMemory.enabled = !vm.enabled;
+      ctx.saveConfig();
+      ctx.vectorMemory.updateConfig(ctx.config.vectorMemory, activeEmbeddingProvider(ctx));
+      ctx.repl.print(`Vector memory ${ctx.config.vectorMemory.enabled ? 'enabled' : 'disabled'}.`);
+      continue;
+    }
+    if (action === 1) {
+      const model = (await ctx.repl.question(`Embedding model id [${vm.embeddingModel}]: `)).trim() || vm.embeddingModel;
+      ctx.config.vectorMemory.embeddingModel = model;
+      ctx.saveConfig();
+      ctx.vectorMemory.updateConfig(ctx.config.vectorMemory, activeEmbeddingProvider(ctx));
+      ctx.repl.print(`Embedding model set to "${model}".`);
+      continue;
+    }
+    if (action === 2) {
+      ctx.config.vectorMemory.mode = 'local';
+      ctx.config.vectorMemory.localModelDownloaded = true;
+      ctx.saveConfig();
+      ctx.vectorMemory.updateConfig(ctx.config.vectorMemory, undefined);
+      ctx.repl.print('Switched to LOCAL embedding mode (VectoriaDB). Local model marked as downloaded.');
+      continue;
+    }
+    if (action === 3) {
+      // External flow: direct to /providers to set the embedding provider, then
+      // return to this page, then direct to /models to pick the embedding model.
+      ctx.repl.print(chalk.cyan('External embedding requires a provider. Opening /providers…'));
+      await handleProviders(ctx);
+      // handleProviders returns after selecting a provider and walks through the
+      // /models (embedding-model) step automatically. Refresh state and loop.
+      continue;
+    }
+    if (action === 4) {
+      ctx.config.personalizationEnabled = !ctx.config.personalizationEnabled;
+      ctx.saveConfig();
+      ctx.repl.print(`Personalization ${ctx.config.personalizationEnabled ? 'enabled (default)' : 'disabled'}.`);
+    }
+  }
+}
+
+function activeEmbeddingProvider(ctx: CommandContext): EmbeddingProvider | undefined {
+  const id = ctx.config.vectorMemory.embeddingProviderId;
+  if (!id) return undefined;
+  return (ctx.config.embeddingProviders || []).find((p) => p.id === id);
 }

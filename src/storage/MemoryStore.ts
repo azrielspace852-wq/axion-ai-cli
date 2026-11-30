@@ -3,21 +3,17 @@ import path from 'path';
 import { randomUUID } from 'node:crypto';
 import { MEMORY_DIR } from '../config/paths';
 import { ensurePrivateDir, writeJsonAtomically } from '../utils/jsonFile';
-
 export interface MemoryEntry {
   'memory-number': number;
   content: string;
   timestamp: string;
 }
-
 export interface MemoryFile {
   'memory-id': string;
   about: string;
   memories: MemoryEntry[];
 }
-
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 function isMemoryFile(value: unknown): value is MemoryFile {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const doc = value as Record<string, unknown>;
@@ -30,24 +26,24 @@ function isMemoryFile(value: unknown): value is MemoryFile {
       typeof item.content === 'string' && typeof item.timestamp === 'string';
   });
 }
-
 export class MemoryStore {
+  // v1.1.0: baseDir is injectable so project-isolated memory can live in a
+  // separate namespace (projects/<slug>/memory) when useGlobalMemory === false.
+  constructor(private readonly memoryDir: string = MEMORY_DIR) {}
   private ensure(): void {
-    ensurePrivateDir(MEMORY_DIR);
+    ensurePrivateDir(this.memoryDir);
   }
-
   private fileFor(id: string): string {
     if (!UUID_PATTERN.test(id)) throw new Error('Invalid memory ID.');
-    return path.join(MEMORY_DIR, `${id}.json`);
+    return path.join(this.memoryDir, `${id}.json`);
   }
-
   list(): MemoryFile[] {
     this.ensure();
-    return fs.readdirSync(MEMORY_DIR)
+    return fs.readdirSync(this.memoryDir)
       .filter((file) => file.endsWith('.json') && UUID_PATTERN.test(file.slice(0, -5)))
       .map((file) => {
         try {
-          const parsed: unknown = JSON.parse(fs.readFileSync(path.join(MEMORY_DIR, file), 'utf8'));
+          const parsed: unknown = JSON.parse(fs.readFileSync(path.join(this.memoryDir, file), 'utf8'));
           return isMemoryFile(parsed) ? parsed : null;
         } catch {
           return null;
@@ -55,7 +51,6 @@ export class MemoryStore {
       })
       .filter((memory): memory is MemoryFile => memory !== null);
   }
-
   load(id: string): MemoryFile | null {
     try {
       const parsed: unknown = JSON.parse(fs.readFileSync(this.fileFor(id), 'utf8'));
@@ -64,13 +59,11 @@ export class MemoryStore {
       return null;
     }
   }
-
   write(doc: MemoryFile): void {
     this.ensure();
     if (!isMemoryFile(doc)) throw new Error('Invalid memory data.');
     writeJsonAtomically(this.fileFor(doc['memory-id']), doc);
   }
-
   findOrCreate(about: string): MemoryFile {
     const topic = about.trim();
     if (!topic) throw new Error('Memory topic cannot be empty.');
@@ -80,7 +73,6 @@ export class MemoryStore {
     this.write(doc);
     return doc;
   }
-
   add(about: string, content: string): MemoryFile {
     const text = content.trim();
     if (!text) throw new Error('Memory content cannot be empty.');
@@ -90,7 +82,6 @@ export class MemoryStore {
     this.write(doc);
     return doc;
   }
-
   delete(id: string): void {
     try {
       const filePath = this.fileFor(id);
@@ -99,7 +90,6 @@ export class MemoryStore {
       // Ignore invalid IDs to prevent path traversal.
     }
   }
-
   deleteEntry(id: string, num: number): MemoryFile | null {
     const doc = this.load(id);
     if (!doc || !Number.isInteger(num) || num < 1) return null;
@@ -109,7 +99,6 @@ export class MemoryStore {
     this.write(doc);
     return doc;
   }
-
   updateEntry(id: string, num: number, content: string): MemoryFile | null {
     const doc = this.load(id);
     const nextContent = content.trim();
@@ -121,7 +110,6 @@ export class MemoryStore {
     this.write(doc);
     return doc;
   }
-
   renameTopic(id: string, about: string): MemoryFile | null {
     const doc = this.load(id);
     const nextAbout = about.trim();
@@ -132,14 +120,12 @@ export class MemoryStore {
     this.write(doc);
     return doc;
   }
-
   clear(): void {
     this.ensure();
-    for (const file of fs.readdirSync(MEMORY_DIR).filter((name) => name.endsWith('.json'))) {
-      fs.unlinkSync(path.join(MEMORY_DIR, file));
+    for (const file of fs.readdirSync(this.memoryDir).filter((name) => name.endsWith('.json'))) {
+      fs.unlinkSync(path.join(this.memoryDir, file));
     }
   }
-
   toPromptText(): string {
     return this.list()
       .filter((memory) => memory.memories.length > 0)

@@ -6,8 +6,8 @@ import { t } from '../i18n';
 export const COMMAND_LIST: string[] = [
   '/help', '/exit', '/models', '/thinking', '/system', '/system-prompt', '/instructions',
   '/memory', '/api-key', '/permissions', '/tool-limit', '/max-tool-call', '/max-token',
-  '/privacy-policy', '/provider', '/clear', '/conversation', '/conversations', '/rename', '/language', '/feedback',
-  '/access', '/acces', '/verbose',
+  '/privacy-policy', '/provider', '/providers', '/clear', '/conversation', '/conversations', '/rename', '/language', '/feedback',
+  '/access', '/acces', '/verbose', '/projects', '/project',
 ];
 
 export class CommandRouter {
@@ -52,6 +52,13 @@ export class CommandRouter {
         return (await H.handlePermissions(ctx)) || {};
       case 'provider':
         return (await H.handleProvider(ctx)) || {};
+      // v1.1.0: embedding-provider management (used by vector memory external mode)
+      case 'providers':
+        return (await H.handleProviders(ctx)) || {};
+      // v1.1.0: project management (list/open/create/delete inside chat)
+      case 'projects':
+      case 'project':
+        return (await H.handleProjects(ctx)) || {};
       case 'clear':
         return (await H.handleClear(ctx)) || {};
       case 'conversation':

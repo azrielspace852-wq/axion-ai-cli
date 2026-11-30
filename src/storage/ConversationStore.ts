@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { CONVERSATIONS_DIR } from '../config/paths';
 import { ensurePrivateDir, writeJsonAtomically } from '../utils/jsonFile';
 import type { ChatMessage } from '../types';
-
 export interface ConversationMessage {
   'message-number': number;
   role: ChatMessage['role'];
@@ -16,15 +15,12 @@ export interface ConversationMessage {
   toolCalls?: ChatMessage['toolCalls'];
   providerParts?: unknown[];
 }
-
 export interface ConversationFile {
   'conversation-id': string;
   'conversation-name': string;
   messages: ConversationMessage[];
 }
-
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 function isConversationFile(value: unknown): value is ConversationFile {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const doc = value as Record<string, unknown>;
@@ -43,17 +39,17 @@ function isConversationFile(value: unknown): value is ConversationFile {
       (item.providerParts === undefined || Array.isArray(item.providerParts));
   });
 }
-
 export class ConversationStore {
+  // v1.1.0: baseDir injectable so conversations can be scoped per-project
+  // (projects/<slug>/conversations) instead of the global conversations folder.
+  constructor(private readonly baseDir: string = CONVERSATIONS_DIR) {}
   private ensure(): void {
-    ensurePrivateDir(CONVERSATIONS_DIR);
+    ensurePrivateDir(this.baseDir);
   }
-
   private fileFor(id: string): string {
     if (!UUID_PATTERN.test(id)) throw new Error('Invalid conversation ID.');
-    return path.join(CONVERSATIONS_DIR, `${id}.json`);
+    return path.join(this.baseDir, `${id}.json`);
   }
-
   create(name?: string): ConversationFile {
     this.ensure();
     const doc: ConversationFile = {
@@ -64,13 +60,11 @@ export class ConversationStore {
     this.write(doc);
     return doc;
   }
-
   write(doc: ConversationFile): void {
     this.ensure();
     if (!isConversationFile(doc)) throw new Error('Invalid conversation data.');
     writeJsonAtomically(this.fileFor(doc['conversation-id']), doc);
   }
-
   load(id: string): ConversationFile | null {
     try {
       const raw = fs.readFileSync(this.fileFor(id), 'utf8');
@@ -80,28 +74,25 @@ export class ConversationStore {
       return null;
     }
   }
-
   list(): ConversationFile[] {
     this.ensure();
-    const docs = fs.readdirSync(CONVERSATIONS_DIR)
+    const docs = fs.readdirSync(this.baseDir)
       .filter((file) => file.endsWith('.json') && UUID_PATTERN.test(file.slice(0, -5)))
       .map((file) => {
         try {
-          const parsed: unknown = JSON.parse(fs.readFileSync(path.join(CONVERSATIONS_DIR, file), 'utf8'));
+          const parsed: unknown = JSON.parse(fs.readFileSync(path.join(this.baseDir, file), 'utf8'));
           return isConversationFile(parsed) ? parsed : null;
         } catch {
           return null;
         }
       })
       .filter((doc): doc is ConversationFile => doc !== null);
-
     return docs.sort((a, b) => {
       const lastA = a.messages[a.messages.length - 1]?.timestamp || '';
       const lastB = b.messages[b.messages.length - 1]?.timestamp || '';
       return lastB.localeCompare(lastA);
     });
   }
-
   delete(id: string): void {
     try {
       const filePath = this.fileFor(id);
@@ -119,17 +110,15 @@ export class ConversationStore {
     this.write(doc);
     return doc;
   }
-
   backup(id: string): string | null {
     const doc = this.load(id);
     if (!doc) return null;
-    const dir = path.join(CONVERSATIONS_DIR, 'backups');
+    const dir = path.join(this.baseDir, 'backups');
     ensurePrivateDir(dir);
     const dest = path.join(dir, `${id}.backup.json`);
     writeJsonAtomically(dest, doc);
     return dest;
   }
-
   appendMessage(
     doc: ConversationFile,
     role: ConversationMessage['role'],

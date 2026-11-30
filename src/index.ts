@@ -2,12 +2,22 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import readline from 'readline';
 import chalk from 'chalk';
 import { spawnSync } from 'child_process';
 import axios from 'axios';
 import { ConfigManager } from './config/ConfigManager';
 import { ConversationStore } from './storage/ConversationStore';
 import { MemoryStore } from './storage/MemoryStore';
+import { ProjectStore } from './storage/ProjectStore';
+import { VectorMemoryStore } from './storage/VectorMemoryStore';
+import {
+  GLOBAL_INSTRUCTIONS_FILE,
+  projectMemoryDir,
+  projectConversationsDir,
+  projectInstructionsFile,
+} from './config/paths';
+import type { ProjectMeta } from './types';
 import { Agent } from './agent/Agent';
 import { REPL } from './repl/REPL';
 import { VERSION } from './banner';
@@ -107,7 +117,37 @@ function printFullHelp(): void {
     ['update --info', 'Show latest version, release notes, and update instructions (does NOT update)'],
     ['update', 'Install the latest published package from npmjs using npm'],
   ];
-  for (const [cmd, desc] of termCmds) console.log(`  ${chalk.cyan(cmd.padEnd(16))} ${ui(desc)}`);
+  for (const [cmd, desc] of termCmds) console.log(`  ${chalk.cyan(cmd.padEnd(22))} ${ui(desc)}`);
+  console.log('');
+  console.log(chalk.bold(ui('v1.1.0 — Project & conversation commands:')));
+  const projCmds: Array<[string, string]> = [
+    ['create --project [name]', 'Create a new project (maps folder structure; asks FINAL global-memory y/n)'],
+    ['--open [project]', 'Open a project and enter chat'],
+    ['--edit --project [name]', 'Edit a project (instructions)'],
+    ['--project [name] --del', 'Delete a project (alias: -p [name] -dl)'],
+    ['conversation --open [name]', 'Open a saved conversation'],
+    ['create conversation [name]', 'Create a new conversation'],
+    ['conversation --del [name]', 'Delete a conversation'],
+    ['-op [conv] -p [project]', 'Open a conversation inside a specific project'],
+    ['-s instructions --global -wf [file]', 'Set GLOBAL instructions from a file'],
+    ['-s instructions -p [name] -wf [file]', 'Set PROJECT-SPECIFIC instructions from a file'],
+    ['-e --set instructions -wf [file]', 'Edit/replace instructions with a new file'],
+  ];
+  for (const [cmd, desc] of projCmds) console.log(`  ${chalk.cyan(cmd.padEnd(34))} ${ui(desc)}`);
+  console.log('');
+  console.log(chalk.bold(ui('v1.1.0 — Flags (long / short):')));
+  const flags: Array<[string, string]> = [
+    ['--open / -op', 'Open (project or conversation)'],
+    ['--del / -dl', 'Delete'],
+    ['--project / -p', 'Project scope'],
+    ['--set / -s', 'Set a value (e.g. instructions)'],
+    ['--global / -g', 'Global scope'],
+    ['--with-file / -wf', 'Load value from a file'],
+    ['--with / -w', 'With (additional value)'],
+    ['--edit / -e', 'Edit mode'],
+    ['--write / -wr', 'Write mode'],
+  ];
+  for (const [cmd, desc] of flags) console.log(`  ${chalk.cyan(cmd.padEnd(22))} ${ui(desc)}`);
   console.log('');
   console.log(chalk.bold(ui('In-chat commands (type inside the REPL):')));
   const inApp: Array<[string, string]> = [
@@ -115,7 +155,9 @@ function printFullHelp(): void {
     ['/models', 'Select/add/edit/delete models (filtered by active provider)'],
     ['/thinking', 'Set reasoning level: off/low/medium/high/max'],
     ['/system', 'View the locked base system prompt (read-only)'],
-    ['/memory', 'Manage long-term memory'],
+    ['/memory', 'Manage long-term memory (incl. vector memory v1.1)'],
+    ['/providers', 'Manage embedding providers for external vector memory (v1.1)'],
+    ['/projects', 'Create/open/edit/delete projects (v1.1)'],
     ['/api-key', 'Set/update the provider API key'],
     ['/permissions', 'Toggle web/search/shell permissions'],
     ['/provider', 'Switch LLM provider (Google AI Studio / OpenAI-compatible)'],
@@ -211,11 +253,111 @@ async function checkForUpdate(current: string): Promise<void> {
   }
 }
 
+// ---- v1.1.0: CLI flag parsing & project/conversation dispatch ----
+
+interface ParsedArgs {
+  positional: string[];
+  open?: string;
+  project?: string;
+  set?: string;
+  withFile?: string;
+  with?: string;
+  del: boolean;
+  global: boolean;
+  edit: boolean;
+  write: boolean;
+}
+
+const VALUE_FLAGS = new Set(['--open', '-op', '--project', '-p', '--set', '-s', '--with-file', '-wf', '--with', '-w']);
+const BOOL_FLAGS = new Set(['--del', '-dl', '--global', '-g', '--edit', '-e', '--write', '-wr']);
+
+function parseArgs(argv: string[]): ParsedArgs {
+  const out: ParsedArgs = { positional: [], del: false, global: false, edit: false, write: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (VALUE_FLAGS.has(token)) {
+      const value = argv[i + 1];
+      if (value === undefined || BOOL_FLAGS.has(value) || VALUE_FLAGS.has(value)) {
+        console.error(chalk.red(`${localizeUiText('Flag requires a value:')} ${token}`));
+        process.exit(1);
+      }
+      i += 1;
+      if (token === '--open' || token === '-op') out.open = value;
+      else if (token === '--project' || token === '-p') out.project = value;
+      else if (token === '--set' || token === '-s') out.set = value;
+      else if (token === '--with-file' || token === '-wf') out.withFile = value;
+      else if (token === '--with' || token === '-w') out.with = value;
+    } else if (BOOL_FLAGS.has(token)) {
+      if (token === '--del' || token === '-dl') out.del = true;
+      else if (token === '--global' || token === '-g') out.global = true;
+      else if (token === '--edit' || token === '-e') out.edit = true;
+      else if (token === '--write' || token === '-wr') out.write = true;
+    } else {
+      out.positional.push(token);
+    }
+  }
+  return out;
+}
+
+function cliConfirm(question: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.question(`${chalk.cyan(question)} [y/n] `, (answer) => {
+      rl.close();
+      const a = answer.trim().toLowerCase();
+      resolve(a === 'y' || a === 'yes');
+    });
+  });
+}
+
+function cliQuestion(prompt: string, fallback: string): Promise<string> {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.question(chalk.cyan(`${prompt} [${fallback}]: `), (answer) => {
+      rl.close();
+      resolve(answer.trim() || fallback);
+    });
+  });
+}
+
+function readInstructionsFile(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  if (!fs.existsSync(resolved)) {
+    console.error(chalk.red(`${localizeUiText('File not found:')} ${resolved}`));
+    process.exit(1);
+  }
+  return fs.readFileSync(resolved, 'utf8');
+}
+
+function writeGlobalInstructions(text: string): void {
+  const dir = path.dirname(GLOBAL_INSTRUCTIONS_FILE);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(GLOBAL_INSTRUCTIONS_FILE, text, { encoding: 'utf8', mode: 0o600 });
+}
+
+function buildStoresForProject(meta: ProjectMeta | null): {
+  conversations: ConversationStore; memories: MemoryStore; vectorMemory: VectorMemoryStore;
+} {
+  const cfg = new ConfigManager().get();
+  const provider = (cfg.embeddingProviders || []).find((p) => p.id === cfg.vectorMemory.embeddingProviderId);
+  if (meta && !meta.useGlobalMemory) {
+    return {
+      conversations: new ConversationStore(projectConversationsDir(meta.slug)),
+      memories: new MemoryStore(projectMemoryDir(meta.slug)),
+      vectorMemory: new VectorMemoryStore(meta.slug, cfg.vectorMemory, provider),
+    };
+  }
+  return {
+    conversations: new ConversationStore(),
+    memories: new MemoryStore(),
+    vectorMemory: new VectorMemoryStore('global', cfg.vectorMemory, provider),
+  };
+}
+
 async function main(): Promise<void> {
   applyStoredLanguage();
   const argv = process.argv.slice(2);
   const arg0 = argv[0];
-  const arg1 = argv[1];
 
   if (arg0 === '--version' || arg0 === '-v') {
     console.log(readVersion());
@@ -226,29 +368,142 @@ async function main(): Promise<void> {
     return;
   }
   if (arg0 === 'update') {
-    if (arg1 === '--info') {
+    if (argv[1] === '--info') {
       await printUpdateInfo(readVersion());
       return;
     }
     runUpdate();
     return;
   }
+
   const currentVersion = readVersion();
   void checkForUpdate(currentVersion);
   const cfgMgr = new ConfigManager();
-  const conversations = new ConversationStore();
-  const memories = new MemoryStore();
+  const projects = new ProjectStore();
   const notice = (m: string) => console.log(chalk.dim(m));
   const agent = new Agent(() => cfgMgr.get(), notice);
 
   if (arg0 === '--feedback') {
-    // --feedback: show the feedback/support info immediately, then proceed into chat.
     const fakeCtx = { repl: { print: (m: string) => console.log(localizeUiText(m)) } };
     await handleFeedback(fakeCtx as never);
     console.log('');
   }
 
-  const repl = new REPL(cfgMgr, conversations, memories, agent);
+  const args = parseArgs(argv);
+  const [p0, p1, p2] = args.positional;
+
+  if (p0 === 'create') {
+    if (p1 === 'conversation' || p1 === 'conv') {
+      const convName = args.open || p2 || `Chat ${new Date().toISOString()}`;
+      const store = new ConversationStore();
+      const conv = store.create(convName);
+      console.log(chalk.green(`${localizeUiText('Conversation created:')} "${conv['conversation-name']}" (${conv['conversation-id']})`));
+      return;
+    }
+    const projectName = args.project || p2 || '';
+    if (!projectName) {
+      console.error(chalk.red(localizeUiText('Project name required: axion-cli create --project [name]')));
+      process.exit(1);
+    }
+    if (projects.find(projectName)) {
+      console.error(chalk.red(`${localizeUiText('Project already exists:')} ${projectName}`));
+      process.exit(1);
+    }
+    const rootPath = await cliQuestion(localizeUiText('Project folder (absolute path)'), process.cwd());
+    if (!fs.existsSync(path.resolve(rootPath))) {
+      console.error(chalk.red(`${localizeUiText('Folder does not exist:')} ${path.resolve(rootPath)}`));
+      process.exit(1);
+    }
+    const useGlobalMemory = await cliConfirm(localizeUiText('Apakah ingin menggunakan memori AI global? [y/n] — pilihan ini FINAL dan tidak dapat diubah.'));
+    const meta = projects.create(projectName, rootPath, useGlobalMemory);
+    console.log(chalk.green(`${localizeUiText('Project created:')} "${meta.name}" (slug: ${meta.slug})`));
+    console.log(chalk.dim(`  ${localizeUiText('Root:')} ${meta.rootPath}`));
+    console.log(chalk.dim(`  ${localizeUiText('Memory mode:')} ${useGlobalMemory ? localizeUiText('shared with global (data flows both ways)') : localizeUiText('fully isolated (no leakage)')} — FINAL`));
+    console.log(chalk.dim(`  ${localizeUiText('Folder structure mapped to:')} projects/${meta.slug}/structure.json`));
+    return;
+  }
+
+  if (args.set === 'instructions' && args.withFile) {
+    const text = readInstructionsFile(args.withFile);
+    if (args.global) {
+      writeGlobalInstructions(text);
+      console.log(chalk.green(`${localizeUiText('Global instructions set from file:')} ${args.withFile}`));
+      return;
+    }
+    if (args.project) {
+      const meta = projects.find(args.project);
+      if (!meta) { console.error(chalk.red(`${localizeUiText('Project not found:')} ${args.project}`)); process.exit(1); }
+      projects.writeInstructions(meta, text);
+      console.log(chalk.green(`${localizeUiText('Project instructions set for')} "${meta.name}" ${localizeUiText('from file:')} ${args.withFile}`));
+      return;
+    }
+    writeGlobalInstructions(text);
+    console.log(chalk.green(`${localizeUiText('Instructions replaced from file:')} ${args.withFile}`));
+    return;
+  }
+
+  if (args.project && args.del) {
+    const meta = projects.find(args.project);
+    if (!meta) { console.error(chalk.red(`${localizeUiText('Project not found:')} ${args.project}`)); process.exit(1); }
+    const ok = await cliConfirm(`${localizeUiText('Delete project')} "${meta.name}" ${localizeUiText('and ALL its isolated data?')}`);
+    if (!ok) { console.log(localizeUiText('Cancelled.')); return; }
+    projects.delete(meta.slug);
+    console.log(chalk.green(`${localizeUiText('Project deleted:')} "${meta.name}"`));
+    return;
+  }
+
+  if (p0 === 'conversation' && args.del) {
+    const name = args.open || p1;
+    const store = new ConversationStore();
+    const conv = store.list().find((c) => c['conversation-name'] === name);
+    if (!conv) { console.error(chalk.red(`${localizeUiText('Conversation not found:')} ${name}`)); process.exit(1); }
+    store.delete(conv['conversation-id']);
+    console.log(chalk.green(`${localizeUiText('Conversation deleted:')} "${name}"`));
+    return;
+  }
+
+  if (args.edit && args.project) {
+    const meta = projects.find(args.project);
+    if (!meta) { console.error(chalk.red(`${localizeUiText('Project not found:')} ${args.project}`)); process.exit(1); }
+    if (args.withFile) {
+      projects.writeInstructions(meta, readInstructionsFile(args.withFile));
+      console.log(chalk.green(`${localizeUiText('Project instructions updated for')} "${meta.name}"`));
+      return;
+    }
+    console.log(chalk.bold(`${localizeUiText('Project:')} ${meta.name}`));
+    console.log(chalk.dim(`${localizeUiText('Current instructions:')}`));
+    console.log(projects.readInstructions(meta) || chalk.dim(`(${localizeUiText('none')})`));
+    console.log(chalk.dim(`${localizeUiText('Tip: use -e --project [name] -wf [file] to replace instructions from a file.')}`));
+    return;
+  }
+
+  let activeProject: ProjectMeta | null = null;
+  if (args.project) {
+    activeProject = projects.find(args.project);
+    if (!activeProject) {
+      console.error(chalk.red(`${localizeUiText('Project not found:')} ${args.project}`));
+      process.exit(1);
+    }
+    projects.refreshStructure(activeProject);
+  } else if (args.open && p0 !== 'conversation') {
+    activeProject = projects.find(args.open);
+  }
+
+  const stores = buildStoresForProject(activeProject);
+  let openConversationId: string | undefined;
+  if (p0 === 'conversation' && args.open) {
+    const conv = stores.conversations.list().find((c) => c['conversation-name'] === args.open);
+    if (!conv) { console.error(chalk.red(`${localizeUiText('Conversation not found:')} ${args.open}`)); process.exit(1); }
+    openConversationId = conv['conversation-id'];
+  } else if (args.open && activeProject) {
+    const conv = stores.conversations.list().find((c) => c['conversation-name'] === args.open);
+    if (conv) openConversationId = conv['conversation-id'];
+  }
+
+  const repl = new REPL(cfgMgr, stores.conversations, stores.memories, agent, projects, stores.vectorMemory, activeProject);
+  if (openConversationId) {
+    (repl as unknown as { openConversation?: (id: string) => boolean }).openConversation?.(openConversationId);
+  }
   await repl.start();
 }
 

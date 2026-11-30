@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.0.2",
-  "releaseNotes": "AXION AI Agents CLI 1.0.2 adds unlimited-by-default tool execution with a repeated-call loop guard and optional per-request budgets; explicit workspace-tree and multi-file context tools; multiline custom instructions with Ctrl+X confirmation; complete English/Indonesian command UI localization; provider-bound custom models; stricter capability-aware system rules; security fixes and expanded local regression coverage.",
+  "latestVersion": "1.1.0",
+  "releaseNotes": "AXION AI Agents CLI 1.1.0 adds project workspaces with full folder-structure mapping and real-time refresh, immutable per-project global-memory confirmation with namespace isolation, nine new CLI flags (--open/--del/--project/--set/--global/--with-file/--with/--edit/--write) and project/conversation subcommands, vector long-term memory via VectoriaDB with local/external embedding modes and a new /providers command, a personalization toggle (default ON), and global vs per-project AI instructions. Cross-platform on macOS/Windows/Linux/Android (Termux).",
   "packageName": "@axion-neuralis/axion-ai-cli",
   "registryUrl": "https://registry.npmjs.org/",
   "installCommand": "npm install -g @axion-neuralis/axion-ai-cli"
