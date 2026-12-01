@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.3 — 2026-11-09
+
+### Added
+- **`/timeout [<ms>]` command:** view or set the total request timeout in milliseconds (default 120000 / 2 minutes, minimum 1000). Stored in `config.requestTimeout` and used by `Agent.chat()` as the flat total-request ceiling for `axios.post()` calls to both providers (handlers.ts, CommandRouter.ts, types.ts, ConfigManager.ts, Agent.ts).
+
+### Fixed
+- **Critical:** Chat no longer gets stuck at "sending request" forever. Added a flat total request timeout (`timeout: 120000`) to `axios.post()` in both `GoogleAIProvider.request()` and `OpenAICompatProvider.chat()`, plus a total-request watchdog in `Agent.chat()` that calls `abortController.abort()` after 120 seconds and throws a clear error message ("Request timed out after 120s. The provider did not respond in time..."). Previously `axios.post()` had no timeout, so a silent provider would leave the spinner spinning indefinitely (GoogleAIProvider.ts, OpenAICompatProvider.ts, Agent.ts).
+
 ## 1.1.2 — 2026-11-09
 
 ### Changed
