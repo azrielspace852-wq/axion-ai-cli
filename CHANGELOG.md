@@ -9,6 +9,9 @@
 - **`ProjectStore.create()`** no longer calls `refreshStructure()` at creation time, avoiding a heavy recursive walk. Structure is explored lazily on first open via `exploreTopLevel()` (ProjectStore.ts).
 - Version bumped to `1.1.2` (banner.ts, package.json).
 
+### Fixed
+- **Critical:** Chat no longer gets stuck at "sending request" forever. Added a flat total request timeout (`timeout: 120000`) to `axios.post()` in both `GoogleAIProvider.request()` and `OpenAICompatProvider.chat()`, plus a total-request watchdog in `Agent.chat()` that calls `abortController.abort()` after 120 seconds and throws a clear error message ("Request timed out after 120s. The provider did not respond in time..."). Previously `axios.post()` had no timeout, so a silent provider would leave the spinner spinning indefinitely (GoogleAIProvider.ts, OpenAICompatProvider.ts, Agent.ts).
+
 ## 1.1.0 — 2026-11-09
 
 ### Fixed

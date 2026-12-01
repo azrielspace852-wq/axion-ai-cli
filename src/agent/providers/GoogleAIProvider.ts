@@ -78,7 +78,7 @@ export class GoogleAIProvider implements BaseProvider {
         },
       ];
     }
-    // Streaming endpoint (SSE). No flat total timeout — idle watchdog only.
+    // Streaming endpoint (SSE). Flat total timeout via axios `timeout` option plus idle watchdog.
     const url = `${BASE}/models/${encodeURIComponent(opts.model)}:streamGenerateContent?alt=sse`;
     const res = await axios.post(url, body, {
       headers: {
@@ -89,6 +89,7 @@ export class GoogleAIProvider implements BaseProvider {
       },
       responseType: 'stream',
       validateStatus: () => true, // error body is read from the stream itself
+      timeout: 120000, // total request timeout; prevents hanging forever on silent provider
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
     const allParts: unknown[] = [];

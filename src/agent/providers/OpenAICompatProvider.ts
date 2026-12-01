@@ -59,7 +59,7 @@ export class OpenAICompatProvider implements BaseProvider {
         function: { name: definition.name, description: definition.description, parameters: definition.parameters },
       }));
     }
-    // No flat total timeout: streaming + idle watchdog in consumeResponseStream.
+    // Flat total timeout via axios `timeout` option plus idle watchdog in consumeResponseStream.
     const res = await axios.post(url, body, {
       headers: {
         'Content-Type': 'application/json',
@@ -68,6 +68,7 @@ export class OpenAICompatProvider implements BaseProvider {
       },
       responseType: 'stream',
       validateStatus: () => true, // error body is read from the stream itself
+      timeout: 120000, // total request timeout; prevents hanging forever on silent provider
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
     // Accumulators for the streamed deltas.

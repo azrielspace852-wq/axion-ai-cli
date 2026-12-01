@@ -219,19 +219,29 @@ export class Agent {
       return value;
     };
 
-    const request = async (toolsEnabled: boolean) => provider.chat({
-      model,
-      messages,
-      systemPrompt,
-      tools: toolsEnabled ? this.tools.definitions() : [],
-      thinkingLevel: cfg.thinkingLevel,
-      ...(typeof cfg.maxOutputTokens === 'number' ? { maxOutputTokens: cfg.maxOutputTokens } : {}),
-      signal,
-      onChunk: (event) => {
-        if (event.type === 'delta') this.statusFn?.('receiving');
-        else if (event.type === 'tool_call') this.statusFn?.('tool', event.toolName);
-      },
-    });
+    const REQUEST_TIMEOUT_MS = 120000; // total request ceiling; prevents 'sending request' from hanging forever
+    const request = async (toolsEnabled: boolean) => {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        const timer = setTimeout(() => {
+          this.abortController?.abort();
+          reject(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS / 1000}s. The provider did not respond in time. Try again or check your network/API key.`));
+        }, REQUEST_TIMEOUT_MS);
+        timer.unref?.();
+      });
+      return Promise.race([provider.chat({
+        model,
+        messages,
+        systemPrompt,
+        tools: toolsEnabled ? this.tools.definitions() : [],
+        thinkingLevel: cfg.thinkingLevel,
+        ...(typeof cfg.maxOutputTokens === 'number' ? { maxOutputTokens: cfg.maxOutputTokens } : {}),
+        signal,
+        onChunk: (event) => {
+          if (event.type === 'delta') this.statusFn?.('receiving');
+          else if (event.type === 'tool_call') this.statusFn?.('tool', event.toolName);
+        },
+      }), timeoutPromise]);
+    };
 
     const finalWithoutTools = async (reason: string): Promise<string> => {
       if (this.cancelled) {

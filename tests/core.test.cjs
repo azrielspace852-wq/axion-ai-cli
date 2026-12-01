@@ -195,7 +195,7 @@ test('OpenAI-compatible provider generates UUID v4 IDs for tool calls without pr
   }
 });
 
-test('providers use streaming with idle watchdog and no flat total timeout', async () => {
+test('providers use streaming with idle watchdog and flat total timeout', async () => {
   const axios = require('axios');
   const originalPost = axios.post;
   const { GoogleAIProvider } = require('../dist/agent/providers/GoogleAIProvider');
@@ -216,7 +216,7 @@ test('providers use streaming with idle watchdog and no flat total timeout', asy
     assert.equal(captured.length, 2);
     for (const config of captured) {
       assert.equal(config.responseType, 'stream', 'provider must request a stream');
-      assert.ok(!config.timeout || config.timeout === 0, `flat total timeout must be removed, got ${config.timeout}`);
+      assert.equal(config.timeout, 120000, `provider must set flat total timeout to 120000ms, got ${config.timeout}`);
     }
   } finally {
     axios.post = originalPost;
