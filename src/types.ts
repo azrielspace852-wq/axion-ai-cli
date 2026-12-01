@@ -111,6 +111,7 @@ export interface AxionConfig {
   maxToolCallsPerRequest: number; // 0 = unlimited; positive values are optional per-request execution budgets
   maxInputTokens?: number;   // optional soft cap on input context (estimated as chars/4; oldest non-system messages trimmed first)
   maxOutputTokens?: number;  // optional cap forwarded to the provider as maxOutputTokens / max_tokens
+  requestTimeout?: number;   // total request timeout in ms (default 120000); prevents 'sending request' from hanging forever
   hasCompletedOnboarding: boolean;
   // v1.1.0: personalization toggle (default ON; previously always active and non-disableable)
   personalizationEnabled: boolean;

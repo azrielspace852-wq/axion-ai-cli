@@ -148,6 +148,7 @@ AXION runs as a normal scrolling terminal chat: AI replies print above a single 
 | `/access` | Choose workspace-only or global agent access policy (`/acces` remains a compatibility alias). |
 | `/tool-limit` | Configure an optional per-request tool-call budget (`0` = unlimited, the default). A positive safe integer enables a budget. `/max-tool-call` is an alias. |
 | `/max-token` | Set an optional input-token soft cap (honest chars/4 estimate, oldest non-system messages trimmed first) and an output-token cap forwarded to the provider. |
+| `/timeout` | View or set the total request timeout in milliseconds (default 120000 / 2 minutes, minimum 1000). Prevents "sending request" from hanging forever when a provider is silent. |
 | `/privacy-policy` | Show honest security & privacy information (local storage, what is sent to providers, no AXION telemetry, risks, controls). |
 | `/feedback` | Show AXION support email addresses and the GitHub issue tracker. |
 | `/conversation` | Open, delete, back up, or create a conversation. |

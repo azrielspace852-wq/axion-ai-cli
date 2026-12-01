@@ -41,6 +41,7 @@ export const DEFAULT_CONFIG: AxionConfig = {
   maxToolCallsPerRequest: 0,
   maxInputTokens: undefined,
   maxOutputTokens: undefined,
+  requestTimeout: 120000,
   hasCompletedOnboarding: false,
   // v1.1.0: personalization defaults to ON (was previously always-on and non-disableable)
   personalizationEnabled: true,
@@ -206,6 +207,10 @@ function normalizeConfig(value: unknown, existingConfig: boolean): AxionConfig {
       : DEFAULT_CONFIG.maxToolCallsPerRequest,
     maxInputTokens: normalizeTokenLimit(parsed.maxInputTokens),
     maxOutputTokens: normalizeTokenLimit(parsed.maxOutputTokens),
+    requestTimeout: (() => {
+      const v = normalizeTokenLimit(parsed.requestTimeout);
+      return typeof v === 'number' && v >= 1000 ? v : DEFAULT_CONFIG.requestTimeout;
+    })(),
     // Existing installations are treated as already onboarded; only a fresh config sees first-run help.
     hasCompletedOnboarding: typeof parsed.hasCompletedOnboarding === 'boolean'
       ? parsed.hasCompletedOnboarding

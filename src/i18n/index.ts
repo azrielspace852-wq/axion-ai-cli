@@ -37,6 +37,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'help.toolLimit': 'Configure an optional per-request tool-call budget; 0 means unlimited (default).',
     'help.maxToolCall': 'Alias for /tool-limit: maximum tool calls per request',
     'help.maxToken': 'Set optional input-token soft cap and output-token limit',
+    'help.timeout': 'Set or view the total request timeout in milliseconds (default 120000)',
     'help.privacyPolicy': 'Show security and privacy information',
   },
   id: {
@@ -75,6 +76,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'help.toolLimit': 'Atur budget tool-call opsional per request; 0 berarti tanpa batas (default).',
     'help.maxToolCall': 'Alias untuk /tool-limit: maksimal tool calls per request',
     'help.maxToken': 'Atur batas lembut token input dan batas token output',
+    'help.timeout': 'Atur atau lihat batas waktu total request dalam milidetik (default 120000)',
     'help.privacyPolicy': 'Tampilkan informasi keamanan & privasi',
   },
 };

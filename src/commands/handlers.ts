@@ -592,6 +592,7 @@ export async function handleHelp(ctx: CommandContext): Promise<HandlerResult | v
     ['/tool-limit', t('help.toolLimit')],
     ['/max-tool-call', t('help.maxToolCall')],
     ['/max-token', t('help.maxToken')],
+    ['/timeout', t('help.timeout')],
     ['/privacy-policy', t('help.privacyPolicy')],
     ['/provider', t('help.provider')],
     ['/clear', t('help.clear')],
@@ -925,4 +926,23 @@ function activeEmbeddingProvider(ctx: CommandContext): EmbeddingProvider | undef
   const id = ctx.config.vectorMemory.embeddingProviderId;
   if (!id) return undefined;
   return (ctx.config.embeddingProviders || []).find((p) => p.id === id);
+}
+
+// /timeout [<ms>]: view or set the total request timeout in milliseconds.
+// Minimum 1000 ms; default 120000 (2 minutes).
+export async function handleTimeout(ctx: CommandContext): Promise<HandlerResult | void> {
+  const current = ctx.config.requestTimeout ?? 120000;
+  if (!ctx.args.trim()) {
+    const seconds = Math.round(current / 1000);
+    ctx.repl.print(`Request timeout: ${current} ms (~${seconds} second${seconds !== 1 ? 's' : ''}). Use "/timeout <ms>" to change (minimum 1000 ms).`);
+    return;
+  }
+  const value = Number(ctx.args.trim());
+  if (!Number.isSafeInteger(value) || value < 1000) {
+    return ctx.repl.print('Invalid timeout. Enter an integer >= 1000 ms.');
+  }
+  ctx.config.requestTimeout = value;
+  ctx.saveConfig();
+  const seconds = Math.round(value / 1000);
+  ctx.repl.print(`Request timeout set to ${value} ms (~${seconds} second${seconds !== 1 ? 's' : ''}).`);
 }

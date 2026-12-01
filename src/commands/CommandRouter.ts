@@ -5,7 +5,7 @@ import { t } from '../i18n';
 // Canonical command list used by /help and the inline suggestion popup.
 export const COMMAND_LIST: string[] = [
   '/help', '/exit', '/models', '/thinking', '/system', '/system-prompt', '/instructions',
-  '/memory', '/api-key', '/permissions', '/tool-limit', '/max-tool-call', '/max-token',
+  '/memory', '/api-key', '/permissions', '/tool-limit', '/max-tool-call', '/max-token', '/timeout',
   '/privacy-policy', '/provider', '/providers', '/clear', '/conversation', '/conversations', '/rename', '/language', '/feedback',
   '/access', '/acces', '/verbose', '/projects', '/project',
 ];
@@ -30,6 +30,8 @@ export class CommandRouter {
         return (await H.handleToolLimit(ctx)) || {};
       case 'max-token':
         return (await H.handleMaxToken(ctx)) || {};
+      case 'timeout':
+        return (await H.handleTimeout(ctx)) || {};
       case 'privacy-policy':
         return (await H.handlePrivacyPolicy(ctx)) || {};
       case 'models':

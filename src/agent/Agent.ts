@@ -219,7 +219,7 @@ export class Agent {
       return value;
     };
 
-    const REQUEST_TIMEOUT_MS = 120000; // total request ceiling; prevents 'sending request' from hanging forever
+    const REQUEST_TIMEOUT_MS = cfg.requestTimeout ?? 120000; // total request ceiling; prevents 'sending request' from hanging forever
     const request = async (toolsEnabled: boolean) => {
       const timeoutPromise = new Promise<never>((_, reject) => {
         const timer = setTimeout(() => {
