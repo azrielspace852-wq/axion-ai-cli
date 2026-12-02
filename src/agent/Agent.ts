@@ -173,10 +173,11 @@ export class Agent {
       throw new Error('No API key configured. Use /api-key to set it.');
     }
     this.cancelled = false;
-    this.abortController = new AbortController();
-    const signal = this.abortController.signal;
     const provider = this.provider();
     const model = this.effectiveModel(cfg);
+    // Per-request abort controller: created fresh inside `request()` so a
+    // timeout/abort in one iteration does not poison the next iteration.
+    let currentRequestController: AbortController | null = null;
     const ctx: ToolExecutionContext = {
       permissions: cfg.permissions,
       cwd: process.cwd(),
@@ -184,7 +185,7 @@ export class Agent {
       projectRoot,
       notice: this.notice,
       confirm: this.confirmFn,
-      abortSignal: signal,
+      abortSignal: new AbortController().signal,
       dangerousActionPolicy: cfg.dangerousActionPolicy,
       verbose: cfg.verbose,
     };
@@ -221,10 +222,17 @@ export class Agent {
 
     const REQUEST_TIMEOUT_MS = cfg.requestTimeout ?? 120000; // total request ceiling; prevents 'sending request' from hanging forever
     const request = async (toolsEnabled: boolean) => {
+      currentRequestController = new AbortController();
+      this.abortController = currentRequestController;
+      ctx.abortSignal = currentRequestController.signal;
+      const signal = currentRequestController.signal;
+
       const timeoutPromise = new Promise<never>((_, reject) => {
         const timer = setTimeout(() => {
-          this.abortController?.abort();
+          // Reject FIRST so the descriptive timeout error wins Promise.race
+          // over axios/streamHelper's "canceled"/"aborted" error.
           reject(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS / 1000}s. The provider did not respond in time. Try again or check your network/API key.`));
+          currentRequestController?.abort();
         }, REQUEST_TIMEOUT_MS);
         timer.unref?.();
       });

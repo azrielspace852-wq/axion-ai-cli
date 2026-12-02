@@ -401,9 +401,123 @@ Hanya cara untuk keluar adalah memaksa keluar aplikasi (Ctrl+C), yang dapat meny
 
 ---
 
-## 7. Verifikasi Build dan Uji
+## 7. Temuan Baru: Error "Kesalahan: canceled" Muncul Tanpa User Aksi (Belum Diperbaiki)
+
+### Gejala
+
+Saat user mengirim pesan ke agent, pesan telah terkirim ke provider AI, tetapi tiba-tiba muncul error:
+
+```
+Kesalahan: canceled
+```
+
+Error ini muncul **tanpa user menekan tombol apa pun**, termasuk Escape (ESC) yang seharusnya menjadi satu-satunya pemicu pembatalan. Percakapan terganggu dan user harus memulai ulang.
+
+### Analisis Penyebab Root
+
+Ada **tiga masalah yang saling berkaitan** di `src/agent/Agent.ts` metode `chat()`:
+
+#### 7.1 Race condition pada penanganan timeout (Penyebab Utama)
+
+Di `Agent.ts` baris 222–243, fungsi `request()` menggunakan `Promise.race()` antara `provider.chat()` dan `timeoutPromise`:
+
+```typescript
+const REQUEST_TIMEOUT_MS = cfg.requestTimeout ?? 120000;
+const request = async (toolsEnabled: boolean) => {
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    const timer = setTimeout(() => {
+      this.abortController?.abort();  // ← Dipanggil PERTAMA
+      reject(new Error(`Request timed out after ${REQUEST_TIMEOUT_MS / 1000}s...`));  // ← Dipanggil KEDUA
+    }, REQUEST_TIMEOUT_MS);
+    timer.unref?.();
+  });
+  return Promise.race([provider.chat({..., signal, ...}), timeoutPromise]);
+};
+```
+
+Ketika timeout tercapai (setelah 120.000 ms / 2 menit):
+
+1. `this.abortController?.abort()` dipanggil **terlebih dahulu** — ini mengatur `signal.aborted = true` dan secara sinkron memdispatch event `'abort'`
+2. Listener abort axios dipanggil secara sinkron, yang menolak promise axios dengan error **"canceled"** (rejection diantrekan sebagai microtask pertama)
+3. `reject(new Error("Request timed out..."))` dipanggil **kedua** — menolak `timeoutPromise` (microtask kedua)
+4. Karena microtask axios diantrekan terlebih dahulu, `Promise.race` menyelesaikan dengan error **"canceled"** dari axios, bukan pesan timeout yang informatif
+5. Di baris 284: `if (this.cancelled)` bernilai `false` (timeout **tidak** mengatur `this.cancelled = true`)
+6. Error dilemparkan kembali di baris 290
+7. User melihat **"Kesalahan: canceled"** alih-alih pesan timeout yang jelas
+
+#### 7.2 Sinyal AbortController dibagikan di seluruh iterasi while loop
+
+Sama `signal` (dari satu `abortController` yang dibuat di baris 176) diteruskan ke **setiap** pemanggilan `request()` dalam loop `while (true)` (baris 272–357). Jika iterasi mana pun menyebabkan abort (misalnya timeout), sinyal menjadi **secara permanen** dalam status aborted. Pada iterasi berikutnya:
+
+- `axios.post(..., { signal })` memeriksa `signal.aborted` → `true`
+- Axios segera menolak dengan error **"canceled"** sebelum request bahkan dimulai
+- Ini terlihat sebagai error "canceled" yang muncul tiba-tiba tanpa alasan yang terlihat
+
+#### 7.3 `this.cancelled` tidak diatur saat timeout memicu abort
+
+Metode `cancel()` (baris 88–91) mengatur `this.cancelled = true` sebelum memanggil `abort()`:
+
+```typescript
+cancel(): void {
+    this.cancelled = true;
+    this.abortController?.abort();
+}
+```
+
+Namun, timeout di baris 226 memanggil `abortController?.abort()` **tanpa** mengatur `this.cancelled = true`. Akibatnya, error handler di baris 284–289 tidak mengenali abort tersebut sebagai pembatalan sistem dan melemparkan error sebagai eksepsi biasa:
+
+```typescript
+} catch (error) {
+    if (this.cancelled) {
+        // Tangani pembatalan oleh user dengan anggal
+        return partial;
+    }
+    throw error;  // ← Error "canceled" dilemparkan ke user
+}
+```
+
+### Provider yang Terpengaruh
+
+| File | Metode | Dampak |
+|------|--------|--------|
+| `src/agent/providers/GoogleAIProvider.ts` | `request()` | Melewatkan `opts.signal` ke `axios.post()` — rentan |
+| `src/agent/providers/OpenAICompatProvider.ts` | `chat()` | Melewatkan `opts.signal` ke `axios.post()` — rentan |
+| Custom providers | via `OpenAICompatProvider` | Rentan (sama dengan OpenAICompatProvider) |
+
+Semua provider (termasuk custom) menggunakan pola `axios.post()` + `signal` yang sama, sehingga sama rentan terhadap masalah ini.
+
+### Lokasi Kode yang Terlibat
+
+1. `src/agent/Agent.ts` baris 176–177 — `abortController` dan `signal` dibuat sekali per sesi `chat()`
+2. `src/agent/Agent.ts` baris 222–243 — Fungsi `request()` dengan `Promise.race()` dan timeout
+3. `src/agent/Agent.ts` baris 283–291 — Error handler yang tidak membedakan user-cancel vs system-abort
+4. `src/agent/providers/GoogleAIProvider.ts` — `axios.post()` dengan `signal`
+5. `src/agent/providers/OpenAICompatProvider.ts` — `axios.post()` dengan `signal`
+
+### Rekomendasi Perbaikan
+
+1. **Urutkan operasi timeout**: Panggil `timeoutPromise.reject()` **SEBELUM** `abortController.abort()` dalam callback `setTimeout`, sehingga `Promise.race` menangkap pesan timeout yang informatif daripada error "canceled" dari axios.
+
+2. **Buat `abortController` baru per pemanggilan `request()`**: Jangan bagikan satu `signal` di seluruh iterasi `while (true)`. Buat `AbortController` baru untuk setiap iterasi agar abort pada satu iterasi tidak merusak iterasi berikutnya.
+
+3. **Setel `this.cancelled = true` saat timeout memicu abort**: Sehingga error handler mengenali abort sistem dan menanganinya dengan anggal (tampilkan pesan timeout, bukan error "canceled").
+
+4. **Tambahkan pemisahan antara user-cancel dan system-abort**: Gunakan flag atau error type yang berbeda agar user dapat membedakan "dibatalkan oleh user (ESC)" dari "timeout sistem".
+
+### Dampak Jika Tidak Diperbaiki
+
+User akan mengalami error "Kesalahan: canceled" secara tiba-tiba saat:
+- Respons provider melebihi 120 detik (timeout tercapai)
+- Iterasi tool-call berikutnya menggunakan sinyal yang sudah di-abort
+- Setiap kondisi yang menyebabkan `abortController.abort()` dipanggil tanpa aksi user
+
+Hanya cara untuk melanjutkan adalah memulai ulang percakapan, yang dapat mengganggu alur kerja.
+
+---
+
+## 8. Verifikasi Build dan Uji
 
 - `npm run build` — **Lulus** (TypeScript kompilasi tanpa error)
 - `CI=1 npm test` — **53 lulus, 0 gagal**
 
-Semua **11 bug** (2 Kritis + 3 Tinggi + 4 Sedang + 2 Rendah + 1 Critical baru: stuck-at-sending-request) kini telah diperbaiki dan diverifikasi.
+Semua **11 bug** (2 Kritis + 3 Tinggi + 4 Sedang + 2 Rendah + 1 Critical: stuck-at-sending-request) telah diperbaiki dan diverifikasi. Bug baru (error "canceled" spontan) adalah temuan audit yang **belum diperbaiki**.

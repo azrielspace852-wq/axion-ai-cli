@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { localizeUiText } from './i18n';
 
-export const VERSION = '1.1.3';
+export const VERSION = '1.1.4';
 
 // ANSI Shadow style banner: "AXION CLI"
 const BANNER = [

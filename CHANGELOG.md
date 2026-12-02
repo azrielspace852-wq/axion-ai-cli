@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4 — 2026-11-09
+
+### Fixed
+- **High:** Spontaneous "canceled" error without user cancellation. Root cause: `Agent.chat()` shared one `AbortController` across all `while (true)` loop iterations, and the timeout handler called `abort()` before `reject()`, letting axios/streamHelper's "canceled" error win `Promise.race` over the descriptive timeout error. Fix: create a per-request `AbortController` inside `request()` (so one iteration's abort doesn't poison the next), reject the descriptive timeout error **before** calling `abort()` (so it wins the race), and expose the current controller to `cancel()` for user-initiated ESC cancellation (Agent.ts).
+
 ## 1.1.3 — 2026-11-09
 
 ### Added

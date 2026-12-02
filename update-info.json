@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.1.3",
-  "releaseNotes": "AXION AI Agents CLI 1.1.3 adds /timeout command to configure the total request timeout (default 120000 ms / 2 minutes, minimum 1000 ms). Prevents 'sending request' spinner from hanging forever when a provider is silent. Includes flat total-request timeout on axios.post() in both GoogleAIProvider and OpenAICompatProvider, plus a total-request watchdog in Agent.chat() with abortController.abort() and a clear error message.",
+  "latestVersion": "1.1.4",
+  "releaseNotes": "AXION AI Agents CLI 1.1.4 fixes spontaneous 'canceled' error without user cancellation. Adds per-request AbortController in Agent.chat() so a timeout/abort in one iteration does not poison the next iteration, and rejects the descriptive timeout error before aborting to ensure it wins the Promise.race over axios/streamHelper's 'canceled' error.",
   "packageName": "@axion-neuralis/axion-ai-cli",
   "registryUrl": "https://registry.npmjs.org/",
   "installCommand": "npm install -g @axion-neuralis/axion-ai-cli"

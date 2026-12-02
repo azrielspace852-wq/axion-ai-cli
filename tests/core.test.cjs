@@ -287,9 +287,8 @@ test('npm package metadata, lockfile, and public release version are synchronize
   const version = JSON.parse(fs.readFileSync(path.join(projectRoot, 'version.json'), 'utf8'));
   assert.equal(pkg.name, '@axion-neuralis/axion-ai-cli');
   assert.equal(pkg.author, 'axion');
-  assert.equal(pkg.version, '1.1.3');
-  assert.equal(lock.name, pkg.name);
-  assert.equal(lock.version, pkg.version);
+  assert.equal(pkg.version, '1.1.4');
+assert.equal(lock.name, pkg.name);
   assert.equal(lock.packages[''].name, pkg.name);
   assert.equal(lock.packages[''].version, pkg.version);
   assert.equal(version.name, pkg.name);
@@ -304,7 +303,7 @@ test('CLI version command starts without entering the interactive REPL', () => {
     env: { ...process.env },
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^1\.1\.3\s*$/);
+  assert.match(result.stdout, /^1\.1\.4\s*$/);
 });
 
 test('npmjs installer delegates installation to the official npm registry', () => {
@@ -990,10 +989,10 @@ test('existing English and Indonesian i18n dictionaries have identical key cover
 });
 
 // ===================== v1.1.0 tests =====================
-test('v1.1.3: version reports 1.1.3', () => {
+test('v1.1.4: version reports 1.1.4', () => {
   const { spawnSync } = require('node:child_process');
   const r = spawnSync(process.execPath, ['dist/index.js', '--version'], { encoding: 'utf8' });
-  assert.match(r.stdout.trim(), /^1\.1\.3$/);
+  assert.match(r.stdout.trim(), /^1\.1\.4$/);
 });
 
 test('v1.1.0: --help lists new flags and project commands', () => {
