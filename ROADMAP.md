@@ -103,7 +103,7 @@ Fitur-fitur ini dirancang untuk meningkatkan pengalaman pengguna, antarmuka, dan
 
 ## 7. Peningkatan UI/UX (Styling Codex-like, Versi AXION AI)
 - Desain antarmuka yang lebih rapih dan profesional.
-- Inspired oleh Codex, tetapi dengan gaya visual AXION AI.
+- Inspired oleh Codex CLI, tetapi dengan gaya visual AXION AI.
 - Perbaikan responsivitas, navigasi, dan presentasi informasi.
 
 ## 8. Dokumentasi dan Panduan yang Rapih
