@@ -62,3 +62,59 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 
 ---
 *Roadmap dihasilkan dari audit versi 1.1.4. Setiap issue merujuk ke GitHub Issues #2 s.d. #10 dan dokumentasi di `AUDIT.md`.*
+
+---
+
+# Fitur Baru di Versi Selanjutnya (Post-1.1.4)
+
+Fitur-fitur ini dirancang untuk meningkatkan pengalaman pengguna, antarmuka, dan kemampuan AXION AI CLI di versi mendatang. Semua fitur ini akan diimplementasi setelah kritis/dihigh priority selesai, dan akan diliput di release catatan versi terbaru.
+
+## 1. Sistem Skils (`/skils` & `@`)
+- Pengguna dapat membuat skils melalui perintah `/skils`, dengan opsi menulis manual atau memilih file `.md`.
+- Skils dapat ditambahkan lebih dari satu, ditetapkan sebagai default (selalu aktif/digunakan), atau dimatikan default.
+- Skils bersifat global (tersedia di seluruh sesi, bukan hanya project tertentu).
+- Saat pengguna mengetik `@`, akan muncul dropdown pilihan skils, file, atau folder.
+- Penomoran/penyaring memastikan nama yang dimasukkan tidak sesuai dengan skils/file/folder dianggap sebagai teks biasa (bukan perintah panggil).
+
+## 2. Render Markdown di Chat
+- Output AI (markdown) akan dirender/display dengan format yang terbaca di chat.
+- Menyediakan pembacaan yang lebih baik daripada markup mentah.
+- Menggunakan library rendering markdown yang ringan (misalnya `marked` atau `markdown-it`) tanpa menambah dependency besar.
+
+## 3. Komentar AI sebelum Tindakan
+- AI harus memberikan komentar/alasan terlebih dahulu sebelum melakukan tindakan tertentu.
+- Meningkatkan transparansi dan mempermudah pengguna memahami alasan keputusan model.
+
+## 4. Custom Confirm untuk Perintah Berbahaya
+- Pengguna dapat mengatur daftar perintah yang memerlukan konfirmasi sebelum dieksekusi.
+- Atau daftar perintah yang dilarang (malicious commands policy).
+- Menambah lapisan keamanan pengguna terhadap perintah yang tidak disengaja.
+
+## 5. Test Provider & Models
+- Perintah `/test=<nama-provider>` untuk test semua model dari provider yang terdaftar.
+- Atau `/test=<nama-provider/model>` untuk test model tertentu.
+- Memvalidasi API key, endpoint, dan konektivitas sebelum digunakan dalam percakapan.
+- Menampilkan hasil test (berhasil/gagal) beserta pesan error dari provider jika ada.
+
+## 6. Auto-Fetch Model dari Endpoint
+- Daftar model akan di-fetch langsung dari endpoint provider saat startup.
+- Pengguna tetap bisa menambahkan model custom atau menghapus model yang tidak digunakan.
+- Mengurangi konfigurasi manual dan memastikan daftar model selalu up-to-date.
+
+## 7. Peningkatan UI/UX (Styling Codex-like, Versi AXION AI)
+- Desain antarmuka yang lebih rapih dan profesional.
+- Inspired oleh Codex, tetapi dengan gaya visual AXION AI.
+- Perbaikan responsivitas, navigasi, dan presentasi informasi.
+
+## 8. Dokumentasi dan Panduan yang Rapih
+- Dokumentasi lebih terstruktur dan terlihat profesional.
+- Panduan (Guide) tersedia di `GUIDE.md`, `/help`, atau opsi `--help` untuk bantuan shell.
+- Membantu pengguna baru memahami fitur dan cara penggunaan CLI.
+
+## 9. Loading Spinner Vektor Neural Network
+- Ganti spinner loading yang ada dengan animasi vektor/neural network yang bergerak.
+- Desain yang kecil dan nyaman, tidak memenuhi layar.
+- Menampilkan selama pengiriman request AI atau operasi yang memakan waktu.
+
+---
+*Catatan: Semua fitur di bawah ini adalah rencana masa depan dan akan di-prioritaskan setelah semua bug kritis/dihigh dari audit 1.1.4 selesai diperbaiki. Progress setiap fitur bisa dilacak melalui GitHub Projects.*
