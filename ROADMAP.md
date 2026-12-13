@@ -47,11 +47,22 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 
 ---
 
-## Prioritas Jalan Jalan
+## Prioritas Jalan Jalan (Saran Urutan Pengerjaan)
 1. **Critical dulu** — #3 dan #4 (mengganggu alur kerja fundamental: hapus percakapan + input user).
 2. **High berikutnya** — #5 dan #6 (menggangkonfirmasi konteks proyek; kedua bug terkait `/projects`).
 3. **Medium bertahap** — #7, #8, #9, #10 (semua menengah; bisa di-issue dalam satu sprint atau dibagi per modul).
 4. **Backlog** — #2 (investigasi setelah critical/high selesai; kemungkinan terkait AbortController di stream).
+
+### Detail Urutan Pengerjaan:
+- **Langkah 1**: Perbaiki #3 (`conversation --del`) — pastikan `store.delete()` mengembalikan nilai benar/salah, dan cetak pesan error jika gagal.
+- **Langkah 2**: Perbaiki #4 (pesan hilang tanpa API key) — pindahkan `bufferMessage('user', text)` sebelum return pengecekan API key.
+- **Langkah 3**: Perbaiki #5 (Close project tidak melepaskan sesi) — tambahkan `ctx.activeProject = null` setelah konfirmasi close.
+- **Langkah 4**: Perbaiki #6 (Open project tidak melampirkan ke sesi) — tambahkan `ctx.activeProject = meta` setelah `refreshStructure`.
+- **Langkah 5**: Perbaiki #7 (Idle watchdog 60s membatalkan thinking) — tambahkan konfigurasi `idleTimeoutMs` di config.
+- **Langkah 6**: Perbaiki #8 (error Google AI kehilangan pesan asli) — tambahkan `data.error.message` ke pesan error.
+- **Langkah 7**: Perbaiki #9 (timeout axios hardcode 120s) — ganti dengan `timeout: cfg.requestTimeout`.
+- **Langkah 8**: Perbaiki #10 (`localizeUiText()` risiko terbalik) — gunakan `Map` untuk lookup langsung.
+- **Langkah 9**: Investigasi #2 (provider returns 'canceled' error) — periksa `AbortController`/`signal` handling di seluruh provider.
 
 ---
 
