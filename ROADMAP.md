@@ -1,22 +1,24 @@
-# ROADMAP: Perbaikan Bug AXION AI CLI (Versi 1.1.4)
+# ROADMAP: Perbaikan Bug & Fitur Baru AXION AI CLI (Versi 1.1.4 → 1.1.6-beta)
 
-Tanggal: 2026-01-15
+Tanggal: 2026-01-15  
 Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `package.json` 1.1.4).
 
 ---
 
 ## Daftar Isi
-1. [Critical](#critical--2-issue) — Fix sekarang
-2. [High](#high--2-issue) — Fix dalam satu sprint
-3. [Medium](#medium--4-issue) — Fix dalam rilis berikutnya
-4. [Backlog](#backlog--1-issue) — Investigasi lanjutan
-5. [Prioritas Jalan Jalan](#prioritas-jalan-jalan)
+1. [Critical — 2 Issue](#critical--2-issue) — Segera / sebelum rilis
+2. [High — 2 Issue](#high--2-issue) — Dalam satu sprint
+3. [Medium — 4 Issue](#medium--4-issue) — Rilis berikutnya / triase
+4. [Backlog — 1 Issue](#backlog--1-issue) — Investigasi lanjutan
+5. [Urutan Pengerjaan (1.1.5)](#urutan-pengerjaan-115)
+6. [Cara Verifikasi Setiap Fix](#cara-verifikasi-setiap-fix)
+7. [Fitur Baru di Versi Selanjutnya (1.1.6-beta)](#fitur-baru-di-versi-selanjutnya-116-beta)
 
 ---
 
 ## Critical — 2 Issue (Segera / sebelum rilis)
 | Issue | Judul | Lokasi | Dampak | Langkah Perbaikan |
-|------|-------|--------|--------|-------------------|
+|-------|-------|--------|--------|-------------------|
 | #3 | `conversation --del` selalu melaporkan sukses meski gagal | `src/index.ts`, jalur flag CLI | Pengguna berpengaluan bahwa percakapan terhapus padahal file masih ada | Periksa nilai kembalian `store.delete()`; cetak "Delete failed." saat false; kembalikan `ok` ke `handlers.ts` |
 | #4 | Pesan pengguna hilang saat belum ada API key | `src/repl/REPL.ts`, `sendToAgent()` | Pesan yang diketik hilang permanen dari riwayat | Pindahkan `bufferMessage('user', text)` sebelum `return` pengecekan API key; atau minimal tampilkan pesan "Pesan tidak tersimpan karena belum ada API key" |
 
@@ -24,7 +26,7 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 
 ## High — 2 Issue (Sprint ini)
 | Issue | Judul | Lokasi | Dampak | Langkah Perbaikan |
-|------|-------|--------|--------|-------------------|
+|-------|-------|--------|--------|-------------------|
 | #5 | `/projects` Close project tidak melepaskan proyek sesi | `src/commands/handlers.ts`, aksi 4 | Sesi tetap terlampir ke proyek lama; isolasi gagal | Tambahkan `ctx.activeProject = null` setelah print konfirmasi; beri tahu user perlu restart CLI untuk detach total |
 | #6 | `/projects` Open project di chat tidak melampirkan proyek ke sesi | `src/commands/handlers.ts`, aksi 0 | Sesi chat tetap di cakupan sebelumnya | Tambahkan `ctx.activeProject = meta` (atau set flag `projectSlug`) setelah `refreshStructure`; atau jelaskan bahwa perubahan cakupan memerlukan restart CLI dengan `--open <slug>` |
 
@@ -32,8 +34,8 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 
 ## Medium — 4 Issue (Rilis berikutnya / triase)
 | Issue | Judul | Lokasi | Dampak | Langkah Perbaikan |
-|------|-------|--------|--------|-------------------|
-| #7 | Idle watchdog stream 60 detik dapat membatalkan thinking lama | `src/agent/providers/streamHelper.ts`, `IDLE_TIMEOUT_MS` | Permintah thinking gagal terlambat meski total timeout 120s masih ada | Tambahkan konfigurasi `idleTimeoutMs` di config; atur default >= total request timeout (misal 180s); atau buat sinyal abort hanya setelah total timeout lewat |
+|-------|-------|--------|--------|-------------------|
+| #7 | Idle watchdog stream 60 detik dapat membatalkan thinking lama | `src/agent/providers/streamHelper.ts`, `IDLE_TIMEOUT_MS` | Permintaan thinking gagal terlambat meski total timeout 120s masih ada | Tambahkan konfigurasi `idleTimeoutMs` di config; atur default >= total request timeout (misal 180s); atau buat sinyal abort hanya setelah total timeout lewat |
 | #8 | Respons error Google AI kehilangkan pesan asli dari provider | `src/agent/providers/GoogleAIProvider.ts`, mode non-stream JSON | Debugging sulit karena pesan error Google AI disembunyikan | Tambahkan `data.error.message` ke pesan error yang dilempar; fallback ke "Unknown error" jika tidak ada |
 | #9 | Timeout axios hardcode 120 detik mengabaikan cfg.requestTimeout | `GoogleAIProvider.ts` & `OpenAICompatProvider.ts`, `axios.post` | Pengaturan `/timeout` user tidak sepenuhnya dihormati | Ganti `timeout: 120000` dengan `timeout: cfg.requestTimeout` (atau default 120s jika tidak ada); pastikan `Agent.chat` race condition + abort sinyal menyebar ke stream |
 | #10 | `localizeUiText()` penggantian string berurutan risiko terbalikan | `src/i18n/index.ts`, `localizeUiText()` | Terjemahan terbalik atau tidak konsisten | Urutkan kunci berdasarkan panjang **terjemahan** (bukan Inggris); atau gunakan peta `Map` untuk lookup langsung tanpa iterasi ganti ganti; atau beri catatan bahwa kamus saat ini cukup kecil untuk tidak mempengaruhi |
@@ -42,18 +44,18 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 
 ## Backlog — 1 Issue (Investigasi lanjutan)
 | Issue | Judul | Status | Catatan |
-|------|-------|--------|---------|
+|-------|-------|--------|---------|
 | #2 | Provider returns 'canceled' error spontaneously tanpa user cancellation | Open | Error 'canceled' muncul sendirian di tengah request. Perlukan investigasi mengenai `AbortController`/`signal` handling di seluruh provider (`GoogleAIProvider`, `OpenAICompatProvider`, custom). Periksa apakah ada clean-up yang tidak sinkron di `streamHelper.ts` atau di `Agent.chat`. |
 
 ---
 
-## Prioritas Jalan Jalan (Saran Urutan Pengerjaan)
+## Urutan Pengerjaan (1.1.5)
 1. **Critical dulu** — #3 dan #4 (mengganggu alur kerja fundamental: hapus percakapan + input user).
-2. **High berikutnya** — #5 dan #6 (menggangkonfirmasi konteks proyek; kedua bug terkait `/projects`).
+2. **High berikutnya** — #5 dan #6 (mengganggu konfirmasi konteks proyek; kedua bug terkait `/projects`).
 3. **Medium bertahap** — #7, #8, #9, #10 (semua menengah; bisa di-issue dalam satu sprint atau dibagi per modul).
 4. **Backlog** — #2 (investigasi setelah critical/high selesai; kemungkinan terkait AbortController di stream).
 
-### Detail Urutan Pengerjaan:
+**Detail langkah:**
 - **Langkah 1**: Perbaiki #3 (`conversation --del`) — pastikan `store.delete()` mengembalikan nilai benar/salah, dan cetak pesan error jika gagal.
 - **Langkah 2**: Perbaiki #4 (pesan hilang tanpa API key) — pindahkan `bufferMessage('user', text)` sebelum return pengecekan API key.
 - **Langkah 3**: Perbaiki #5 (Close project tidak melepaskan sesi) — tambahkan `ctx.activeProject = null` setelah konfirmasi close.
@@ -76,7 +78,7 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 
 ---
 
-# Fitur Baru di Versi Selanjutnya (Post-1.1.4)
+# Fitur Baru di Versi Selanjutnya (1.1.6-beta)
 
 Fitur-fitur ini dirancang untuk meningkatkan pengalaman pengguna, antarmuka, dan kemampuan AXION AI CLI di versi mendatang. Semua fitur ini akan diimplementasi setelah kritis/dihigh priority selesai, dan akan diliput di release catatan versi terbaru.
 
@@ -126,6 +128,19 @@ Fitur-fitur ini dirancang untuk meningkatkan pengalaman pengguna, antarmuka, dan
 - Ganti spinner loading yang ada dengan animasi vektor/neural network yang bergerak.
 - Desain yang kecil dan nyaman, tidak memenuhi layar.
 - Menampilkan selama pengiriman request AI atau operasi yang memakan waktu.
+
+## 10. Stream Output
+- Output AI akan ditampilkan secara streaming (real-time) saat model menghasilkan respons.
+- Pengguna tidak perlu menunggu seluruh respons selesai untuk mulai membaca.
+- Meningkatkan responsivitas dan pengalaman pengguna yang lebih natural.
+
+## 11. Thinking di Chat
+- Pengguna bisa melihat reasoning AI (jika diaktifkan) langsung di chat.
+- Di perintah `/thinking` akan ditambahkan opsi baru: **automatic folding of thoughts on/off**.
+  - **On**: Pemikiran akan dilipat (disembunyikan, bukan dihapus) secara otomatis setelah reasoning selesai.
+  - **Off**: Pemikiran tetap terbuka penuh.
+- Reasoning hanya ditampilkan maksimal **8 baris** (baik folding on maupun off).
+- Untuk melihat seluruh reasoning, tersedia tombol **"View All"** di kanan atas blok reasoning.
 
 ---
 *Catatan: Semua fitur di bawah ini adalah rencana masa depan dan akan di-prioritaskan setelah semua bug kritis/dihigh dari audit 1.1.4 selesai diperbaiki. Progress setiap fitur bisa dilacak melalui GitHub Projects.*
