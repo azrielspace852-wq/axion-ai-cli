@@ -236,7 +236,10 @@ export class Agent {
         }, REQUEST_TIMEOUT_MS);
         timer.unref?.();
       });
-      return Promise.race([provider.chat({
+      // Issue #2: wrap provider.chat() to catch "canceled"/"aborted" errors
+      // that may leak from the abort signal and convert them to the descriptive
+      // timeout error so it always wins Promise.race.
+      const providerPromise = provider.chat({
         model,
         messages,
         systemPrompt,
@@ -248,7 +251,15 @@ export class Agent {
           if (event.type === 'delta') this.statusFn?.('receiving');
           else if (event.type === 'tool_call') this.statusFn?.('tool', event.toolName);
         },
-      }), timeoutPromise]);
+      }).catch((err) => {
+        if (signal?.aborted && /canceled|aborted/i.test(String(err?.message || err))) {
+          // Provider threw due to our abort — throw the timeout error instead
+          // so Promise.race settles on the descriptive message.
+          throw new Error(`Request timed out after ${REQUEST_TIMEOUT_MS / 1000}s. The provider did not respond in time. Try again or check your network/API key.`);
+        }
+        throw err;
+      });
+      return Promise.race([providerPromise, timeoutPromise]);
     };
 
     const finalWithoutTools = async (reason: string): Promise<string> => {

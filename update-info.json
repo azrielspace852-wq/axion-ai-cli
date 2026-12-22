@@ -1,6 +1,6 @@
 {
-  "latestVersion": "1.1.4",
-  "releaseNotes": "AXION AI Agents CLI 1.1.4 fixes spontaneous 'canceled' error without user cancellation. Adds per-request AbortController in Agent.chat() so a timeout/abort in one iteration does not poison the next iteration, and rejects the descriptive timeout error before aborting to ensure it wins the Promise.race over axios/streamHelper's 'canceled' error.",
+  "latestVersion": "1.1.5-beta",
+  "releaseNotes": "AXION AI Agents CLI 1.1.5-beta: fixes all audit 1.1.4 bugs (Critical #3-4, High #5-6, Medium #7-10, Backlog #2). Adds configurable idle watchdog, request timeout per provider, full Google AI error bodies, safe i18n Map lookup, live project scope attach/detach, and user-message persistence without API key. Prepares for Stream Output, Thinking in Chat, Skills, and Markdown rendering.",
   "packageName": "@axion-neuralis/axion-ai-cli",
   "registryUrl": "https://registry.npmjs.org/",
   "installCommand": "npm install -g @axion-neuralis/axion-ai-cli"

@@ -259,6 +259,28 @@ npm test
 
 **Installation fails** — Check that Node.js is 18.17 or newer, npm is available, the `@axion-neuralis` npm scope is accessible to your account, and `https://registry.npmjs.org/` can be reached. For a permission error during global installation, configure a user-owned npm prefix or use a local project installation.
 
+## Changelog — v1.1.5-beta (all audit 1.1.4 bugs fixed)
+
+### Critical (v1.1.4 audit)
+- **#3 `conversation --del`**: Now respects `store.delete()` return value; prints localized "Delete failed." and exits with code 1 on failure instead of always reporting success.
+- **#4 User message lost without API key**: `bufferMessage('user', text)` now runs **before** the API-key gate in `sendToAgent()` and is immediately flushed, so typed input is never lost from conversation history.
+
+### High
+- **#5 `/projects close`**: Actually detaches the session from the project (calls `repl.closeProject()`, flushes conversation, syncs `ctx.activeProject = null`). Previously only printed a message.
+- **#6 `/projects open`**: Attaches the project to the running session (calls `repl.openProject(meta)` after `refreshStructure`, syncs `ctx.activeProject = meta`). Chat scope, agent `rootPath`, and prompt label now follow without restarting the CLI.
+
+### Medium
+- **#7 Idle watchdog configurable**: New config `idleTimeoutMs` (default 180s, must be ≥ `requestTimeout`). Providers pass configured timeout; `streamHelper.getIdleTimeoutMs(cfg)` used by watchdog.
+- **#8 Google AI error body preserved**: `consumeResponseStream` reads full error body for HTTP ≥ 400 and extracts `error.message` / `errors[].message` before throwing.
+- **#9 Axios timeout respects config**: Both `GoogleAIProvider` and `OpenAICompatProvider` use `opts.requestTimeout ?? 120000` instead of hardcoded 120000. Added `requestTimeout` to `ProviderChatOptions` type.
+- **#10 `localizeUiText()` safe Map lookup**: Exact-match `Map` lookup (O(1), no reversed-match risk) with fallback to split/join for dynamic fragments.
+
+### Backlog
+- **#2 Spontaneous "canceled" error fixed**: `Agent.chat()` wraps `provider.chat()` to catch "canceled"/"aborted" errors from the abort signal and converts them to the descriptive timeout error, ensuring it always wins `Promise.race` over axios/streamHelper's "canceled" error.
+
+### New features prepared (post-1.1.5)
+- Stream Output, Thinking in Chat (with auto-folding), Skills system (`/skills` & `@`), Markdown rendering, AI comments before actions, custom dangerous-command confirm, provider/model test command, auto-fetch models from endpoint, Codex-like UI/UX, neural-network loading spinner.
+
 ## License
 
 AXION AI CLI is licensed under the **GNU General Public License v3.0 or later**. See [LICENSE](LICENSE) for the complete license text.

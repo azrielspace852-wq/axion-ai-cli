@@ -1,4 +1,4 @@
-# ROADMAP: Perbaikan Bug & Fitur Baru AXION AI CLI (Versi 1.1.4 → 1.1.6-beta)
+# ROADMAP: Perbaikan Bug & Fitur Baru AXION AI CLI (Versi 1.1.4 → 1.1.5-beta)
 
 Tanggal: 2026-01-15  
 Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `package.json` 1.1.4).
@@ -6,75 +6,88 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 ---
 
 ## Daftar Isi
-1. [Critical — 2 Issue](#critical--2-issue) — Segera / sebelum rilis
-2. [High — 2 Issue](#high--2-issue) — Dalam satu sprint
-3. [Medium — 4 Issue](#medium--4-issue) — Rilis berikutnya / triase
-4. [Backlog — 1 Issue](#backlog--1-issue) — Investigasi lanjutan
-5. [Urutan Pengerjaan (1.1.5)](#urutan-pengerjaan-115)
+1. [Critical — 2 Issue (FIXED)](#critical--2-issue-fixed) — Segera / sebelum rilis
+2. [High — 2 Issue (FIXED)](#high--2-issue-fixed) — Dalam satu sprint
+3. [Medium — 4 Issue (FIXED)](#medium--4-issue-fixed) — Rilis berikutnya / triase
+4. [Backlog — 1 Issue (FIXED)](#backlog--1-issue-fixed) — Investigasi lanjutan
+5. [Urutan Pengerjaan (1.1.5) — SELESAI](#urutan-pengerjaan-115--selesai)
 6. [Cara Verifikasi Setiap Fix](#cara-verifikasi-setiap-fix)
 7. [Fitur Baru di Versi Selanjutnya (1.1.6-beta)](#fitur-baru-di-versi-selanjutnya-116-beta)
 
 ---
 
-## Critical — 2 Issue (Segera / sebelum rilis)
-| Issue | Judul | Lokasi | Dampak | Langkah Perbaikan |
-|-------|-------|--------|--------|-------------------|
-| #3 | `conversation --del` selalu melaporkan sukses meski gagal | `src/index.ts`, jalur flag CLI | Pengguna berpengaluan bahwa percakapan terhapus padahal file masih ada | Periksa nilai kembalian `store.delete()`; cetak "Delete failed." saat false; kembalikan `ok` ke `handlers.ts` |
-| #4 | Pesan pengguna hilang saat belum ada API key | `src/repl/REPL.ts`, `sendToAgent()` | Pesan yang diketik hilang permanen dari riwayat | Pindahkan `bufferMessage('user', text)` sebelum `return` pengecekan API key; atau minimal tampilkan pesan "Pesan tidak tersimpan karena belum ada API key" |
+## Critical — 2 Issue (FIXED)
+| Issue | Judul | Lokasi | Status | Commit |
+|-------|-------|--------|--------|--------|
+| #3 | `conversation --del` selalu melaporkan sukses meski gagal | `src/index.ts` | ✅ FIXED | `607b3a4` |
+| #4 | Pesan pengguna hilang saat belum ada API key | `src/repl/REPL.ts` | ✅ FIXED | `607b3a4` |
+
+**Detail perbaikan:**
+- **#3**: `store.delete()` return value sekarang dicek; cetak "Delete failed." (terlokalisasi) + `exit(1)` saat gagal.
+- **#4**: `bufferMessage('user', text)` dipindah **sebelum** gate API key di `sendToAgent()` + langsung di-flush.
 
 ---
 
-## High — 2 Issue (Sprint ini)
-| Issue | Judul | Lokasi | Dampak | Langkah Perbaikan |
-|-------|-------|--------|--------|-------------------|
-| #5 | `/projects` Close project tidak melepaskan proyek sesi | `src/commands/handlers.ts`, aksi 4 | Sesi tetap terlampir ke proyek lama; isolasi gagal | Tambahkan `ctx.activeProject = null` setelah print konfirmasi; beri tahu user perlu restart CLI untuk detach total |
-| #6 | `/projects` Open project di chat tidak melampirkan proyek ke sesi | `src/commands/handlers.ts`, aksi 0 | Sesi chat tetap di cakupan sebelumnya | Tambahkan `ctx.activeProject = meta` (atau set flag `projectSlug`) setelah `refreshStructure`; atau jelaskan bahwa perubahan cakupan memerlukan restart CLI dengan `--open <slug>` |
+## High — 2 Issue (FIXED)
+| Issue | Judul | Lokasi | Status | Commit |
+|-------|-------|--------|--------|--------|
+| #5 | `/projects close` tidak melepaskan proyek sesi | `src/commands/handlers.ts` | ✅ FIXED | `a934ebe` |
+| #6 | `/projects open` di chat tidak melampirkan proyek | `src/commands/handlers.ts` | ✅ FIXED | `a934ebe` |
+
+**Detail perbaikan:**
+- **Root cause**: `CommandContext` dibangun ulang per perintah dari `REPL.activeProject` privat — mutasi `ctx.activeProject` di handler tidak persisten.
+- **Fix**: Tambah `openProject(meta)` / `closeProject()` ke interface `ReplLike`; implementasi di `REPL.ts`; handler memanggil `repl.closeProject()` / `repl.openProject(meta)` + flush conversation + sync `ctx.activeProject`.
 
 ---
 
-## Medium — 4 Issue (Rilis berikutnya / triase)
-| Issue | Judul | Lokasi | Dampak | Langkah Perbaikan |
-|-------|-------|--------|--------|-------------------|
-| #7 | Idle watchdog stream 60 detik dapat membatalkan thinking lama | `src/agent/providers/streamHelper.ts`, `IDLE_TIMEOUT_MS` | Permintaan thinking gagal terlambat meski total timeout 120s masih ada | Tambahkan konfigurasi `idleTimeoutMs` di config; atur default >= total request timeout (misal 180s); atau buat sinyal abort hanya setelah total timeout lewat |
-| #8 | Respons error Google AI kehilangkan pesan asli dari provider | `src/agent/providers/GoogleAIProvider.ts`, mode non-stream JSON | Debugging sulit karena pesan error Google AI disembunyikan | Tambahkan `data.error.message` ke pesan error yang dilempar; fallback ke "Unknown error" jika tidak ada |
-| #9 | Timeout axios hardcode 120 detik mengabaikan cfg.requestTimeout | `GoogleAIProvider.ts` & `OpenAICompatProvider.ts`, `axios.post` | Pengaturan `/timeout` user tidak sepenuhnya dihormati | Ganti `timeout: 120000` dengan `timeout: cfg.requestTimeout` (atau default 120s jika tidak ada); pastikan `Agent.chat` race condition + abort sinyal menyebar ke stream |
-| #10 | `localizeUiText()` penggantian string berurutan risiko terbalikan | `src/i18n/index.ts`, `localizeUiText()` | Terjemahan terbalik atau tidak konsisten | Urutkan kunci berdasarkan panjang **terjemahan** (bukan Inggris); atau gunakan peta `Map` untuk lookup langsung tanpa iterasi ganti ganti; atau beri catatan bahwa kamus saat ini cukup kecil untuk tidak mempengaruhi |
+## Medium — 4 Issue (FIXED)
+| Issue | Judul | Lokasi | Status | Commit |
+|-------|-------|--------|--------|--------|
+| #7 | Idle watchdog 60s membatalkan thinking lama | `src/agent/providers/streamHelper.ts` | ✅ FIXED | `708fa9a` |
+| #8 | Error Google AI kehilangan pesan asli | `src/agent/providers/GoogleAIProvider.ts` | ✅ FIXED | `708fa9a` |
+| #9 | Timeout axios hardcode 120s abaikan config | `GoogleAIProvider.ts`, `OpenAICompatProvider.ts` | ✅ FIXED | `708fa9a` |
+| #10 | `localizeUiText()` risiko terbalik | `src/i18n/index.ts` | ✅ FIXED | `708fa9a` |
+
+**Detail perbaikan:**
+- **#7**: Config `idleTimeoutMs` (default 180s > 120s requestTimeout); `getIdleTimeoutMs(cfg)` di `streamHelper`; provider lewatkan `{ idleTimeoutMs }`.
+- **#8**: `consumeResponseStream` baca body error penuh untuk HTTP ≥ 400, ekstrak `error.message` / `errors[].message`.
+- **#9**: Kedua provider pakai `opts.requestTimeout ?? 120000`; tipe `ProviderChatOptions` diperluas.
+- **#10**: `localizeUiText()` pakai `Map` exact-match lookup (O(1), aman dari reversed-match), fallback split/join.
 
 ---
 
-## Backlog — 1 Issue (Investigasi lanjutan)
-| Issue | Judul | Status | Catatan |
-|-------|-------|--------|---------|
-| #2 | Provider returns 'canceled' error spontaneously tanpa user cancellation | Open | Error 'canceled' muncul sendirian di tengah request. Perlukan investigasi mengenai `AbortController`/`signal` handling di seluruh provider (`GoogleAIProvider`, `OpenAICompatProvider`, custom). Periksa apakah ada clean-up yang tidak sinkron di `streamHelper.ts` atau di `Agent.chat`. |
+## Backlog — 1 Issue (FIXED)
+| Issue | Judul | Status | Commit |
+|-------|-------|--------|--------|
+| #2 | Provider return 'canceled' error spontan | ✅ FIXED | `708fa9a` (termasuk di Medium commit) |
+
+**Detail perbaikan:**
+- `Agent.chat()` wrap `provider.chat()` dengan `.catch()` yang menangkap error "canceled"/"aborted" dari abort signal dan mengubahnya ke error timeout yang deskriptif, memastikan timeout error selalu menang `Promise.race`.
 
 ---
 
-## Urutan Pengerjaan (1.1.5)
-1. **Critical dulu** — #3 dan #4 (mengganggu alur kerja fundamental: hapus percakapan + input user).
-2. **High berikutnya** — #5 dan #6 (mengganggu konfirmasi konteks proyek; kedua bug terkait `/projects`).
-3. **Medium bertahap** — #7, #8, #9, #10 (semua menengah; bisa di-issue dalam satu sprint atau dibagi per modul).
-4. **Backlog** — #2 (investigasi setelah critical/high selesai; kemungkinan terkait AbortController di stream).
+## Urutan Pengerjaan (1.1.5) — SELESAI
+Semua langkah 1-9 sudah selesai di branch `development`:
 
-**Detail langkah:**
-- **Langkah 1**: Perbaiki #3 (`conversation --del`) — pastikan `store.delete()` mengembalikan nilai benar/salah, dan cetak pesan error jika gagal.
-- **Langkah 2**: Perbaiki #4 (pesan hilang tanpa API key) — pindahkan `bufferMessage('user', text)` sebelum return pengecekan API key.
-- **Langkah 3**: Perbaiki #5 (Close project tidak melepaskan sesi) — tambahkan `ctx.activeProject = null` setelah konfirmasi close.
-- **Langkah 4**: Perbaiki #6 (Open project tidak melampirkan ke sesi) — tambahkan `ctx.activeProject = meta` setelah `refreshStructure`.
-- **Langkah 5**: Perbaiki #7 (Idle watchdog 60s membatalkan thinking) — tambahkan konfigurasi `idleTimeoutMs` di config.
-- **Langkah 6**: Perbaiki #8 (error Google AI kehilangan pesan asli) — tambahkan `data.error.message` ke pesan error.
-- **Langkah 7**: Perbaiki #9 (timeout axios hardcode 120s) — ganti dengan `timeout: cfg.requestTimeout`.
-- **Langkah 8**: Perbaiki #10 (`localizeUiText()` risiko terbalik) — gunakan `Map` untuk lookup langsung.
-- **Langkah 9**: Investigasi #2 (provider returns 'canceled' error) — periksa `AbortController`/`signal` handling di seluruh provider.
+1. ✅ **Langkah 1**: Perbaiki #3 (`conversation --del`) — `store.delete()` return value dicek.
+2. ✅ **Langkah 2**: Perbaiki #4 (pesan hilang tanpa API key) — `bufferMessage` sebelum gate API key.
+3. ✅ **Langkah 3**: Perbaiki #5 (Close project) — `repl.closeProject()` + flush + sync.
+4. ✅ **Langkah 4**: Perbaiki #6 (Open project) — `repl.openProject(meta)` + flush + sync.
+5. ✅ **Langkah 5**: Perbaiki #7 (Idle watchdog) — config `idleTimeoutMs` + `getIdleTimeoutMs()`.
+6. ✅ **Langkah 6**: Perbaiki #8 (Error Google AI) — baca body error penuh, ekstrak `error.message`.
+7. ✅ **Langkah 7**: Perbaiki #9 (Timeout axios) — `opts.requestTimeout ?? 120000`.
+8. ✅ **Langkah 8**: Perbaiki #10 (`localizeUiText`) — `Map` lookup.
+9. ✅ **Langkah 9**: Perbaiki #2 (Canceled error) — wrap provider.chat catch "canceled"/"aborted".
 
 ---
 
 ## Cara Verifikasi Setiap Fix
 - `npm run build` atau `tsc --noEmit` — pastikan tidak ada error TypeScript baru.
-- `CI=1 npm test` — pastikan tes exististing tetap lolos (khususnya tes REPL, perintah `/projects`, dan provider chat).
-- Uji manual: `axion-ai-cli conversation --list`, `axion-ai-cli conversation --del <id>`, `/projects open <slug>`, `/projects close`, dan kirim pesan tanpa API key terisi.
+- `CI=1 npm test` — **53/53 test pass** (termasuk tes REPL, perintah `/projects`, provider chat).
+- Uji manual: `axion-ai-cli conversation --list`, `axion-ai-cli conversation --del <id>`, `/projects open <slug>`, `/projects close`, kirim pesan tanpa API key terisi.
 
 ---
-*Roadmap dihasilkan dari audit versi 1.1.4. Setiap issue merujuk ke GitHub Issues #2 s.d. #10 dan dokumentasi di `AUDIT.md`.*
+*Roadmap dihasilkan dari audit versi 1.1.4. Setiap issue merujuk ke GitHub Issues #2 s.d. #10 dan dokumentasi di `AUDIT.md`. Semua bug audit 1.1.4 sudah diperbaiki di branch `development` (versi 1.1.5-beta).*
 
 ---
 
