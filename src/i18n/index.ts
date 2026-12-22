@@ -324,6 +324,7 @@ const idUiPhrases: Array<[string, string]> = [
   ['Pick from list…', 'Pilih dari daftar…'],
   ['Select conversation', 'Pilih percakapan'],
   ['Conversation deleted.', 'Percakapan berhasil dihapus.'],
+  ['Delete failed.', 'Gagal menghapus.'],
   ['Backup failed.', 'Pencadangan gagal.'],
   ['Interface language', 'Bahasa antarmuka'],
   ['English', 'Bahasa Inggris'],

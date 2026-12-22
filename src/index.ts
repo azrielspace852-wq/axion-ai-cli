@@ -466,7 +466,10 @@ async function main(): Promise<void> {
     const store = new ConversationStore();
     const conv = store.list().find((c) => c['conversation-name'] === name);
     if (!conv) { console.error(chalk.red(`${localizeUiText('Conversation not found:')} ${name}`)); process.exit(1); }
-    store.delete(conv['conversation-id']);
+    // Issue #3: respect the delete result — never report success when the
+    // file could not be removed (missing file, permissions, etc.).
+    const ok = store.delete(conv['conversation-id']);
+    if (!ok) { console.error(chalk.red(localizeUiText('Delete failed.'))); process.exit(1); }
     console.log(chalk.green(`${localizeUiText('Conversation deleted:')} "${name}"`));
     return;
   }

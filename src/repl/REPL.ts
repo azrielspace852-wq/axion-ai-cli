@@ -174,12 +174,15 @@ export class REPL implements ReplLike {
   }
 
   private async sendToAgent(text: string): Promise<void> {
+    // Issue #4: buffer the user message BEFORE the API-key gate so typed input
+    // is never lost from the conversation history, and persist it immediately
+    // (same durability as a normal exchange).
+    this.bufferMessage('user', text);
+    this.flushConversation();
     if (!this.agent.hasApiKey()) {
       this.print(chalk.red(t('err.noApiKey')));
       return;
     }
-    // Buffer in memory; flushed at session boundaries only.
-    this.bufferMessage('user', text);
     this.history.push({ role: 'user', content: text });
     const memoryText = this.memories.toPromptText();
     const systemPrompt = this.agent.buildSystemPrompt(memoryText);
