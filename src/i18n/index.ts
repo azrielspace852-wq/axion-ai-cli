@@ -534,11 +534,22 @@ const idUiPhrases: Array<[string, string]> = [
   ['root:', 'root:'],
 ];
 
+// issue #10: use a Map for direct lookup (no risk of reversed matches), then fallback
+// to the old split/join approach for cases not in the map (e.g. dynamic content).
+const idUiMap = new Map<string, string>();
+for (const [en, id] of idUiPhrases) idUiMap.set(en, id);
+
 export function localizeUiText(value: string): string {
   if (current !== 'id' || !value) return value;
   let localized = value;
-  for (const [english, indonesian] of [...idUiPhrases].sort((a, b) => b[0].length - a[0].length)) {
-    localized = localized.split(english).join(indonesian);
+  // Direct map lookup first (safe, O(1)). If not found, fall back to the old
+  // split/join approach to preserve existing coverage for dynamic fragments.
+  if (idUiMap.has(value)) {
+    localized = idUiMap.get(value)!;
+  } else {
+    for (const [english, indonesian] of [...idUiPhrases].sort((a, b) => b[0].length - a[0].length)) {
+      localized = localized.split(english).join(indonesian);
+    }
   }
   return localized;
 }

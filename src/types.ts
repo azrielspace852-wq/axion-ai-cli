@@ -112,6 +112,7 @@ export interface AxionConfig {
   maxInputTokens?: number;   // optional soft cap on input context (estimated as chars/4; oldest non-system messages trimmed first)
   maxOutputTokens?: number;  // optional cap forwarded to the provider as maxOutputTokens / max_tokens
   requestTimeout?: number;   // total request timeout in ms (default 120000); prevents 'sending request' from hanging forever
+  idleTimeoutMs?: number;    // issue #7: idle watchdog timeout (default 180000ms); must be >= requestTimeout for safety
   hasCompletedOnboarding: boolean;
   // v1.1.0: personalization toggle (default ON; previously always active and non-disableable)
   personalizationEnabled: boolean;
@@ -184,6 +185,7 @@ export interface ProviderChatOptions {
   thinkingLevel?: ThinkingLevel;
   temperature?: number;
   maxOutputTokens?: number;
+  requestTimeout?: number; // issue #9: total request timeout in ms (default 120000)
   signal?: AbortSignal;
   onChunk?: (event: ProviderChunkEvent) => void; // invoked on every streamed chunk / heartbeat
 }

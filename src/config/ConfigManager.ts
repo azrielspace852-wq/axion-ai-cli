@@ -42,6 +42,7 @@ export const DEFAULT_CONFIG: AxionConfig = {
   maxInputTokens: undefined,
   maxOutputTokens: undefined,
   requestTimeout: 120000,
+  idleTimeoutMs: 180000, // issue #7: default idle watchdog longer than request timeout (180s vs 120s)
   hasCompletedOnboarding: false,
   // v1.1.0: personalization defaults to ON (was previously always-on and non-disableable)
   personalizationEnabled: true,

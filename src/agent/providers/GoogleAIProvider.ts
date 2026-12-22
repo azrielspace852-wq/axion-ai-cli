@@ -89,7 +89,7 @@ export class GoogleAIProvider implements BaseProvider {
       },
       responseType: 'stream',
       validateStatus: () => true, // error body is read from the stream itself
-      timeout: 120000, // total request timeout; prevents hanging forever on silent provider
+      timeout: opts.requestTimeout ?? 120000, // issue #9: use configured timeout, default 120s
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
     const allParts: unknown[] = [];
@@ -115,6 +115,7 @@ export class GoogleAIProvider implements BaseProvider {
         }
       },
       () => { /* heartbeat resets the watchdog inside consumeResponseStream */ },
+      { idleTimeoutMs: opts.requestTimeout ?? 120000 }, // issue #7: pass configured timeout as hint
     );
     onChunk?.({ type: 'done' });
     let parts = allParts;

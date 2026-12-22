@@ -1,8 +1,14 @@
 import type { Readable } from 'node:stream';
+import type { AxionConfig } from '../../types';
 // Idle watchdog: if no chunk/heartbeat arrives for this long, the request is
 // aborted with a "model not responding" error. A model that keeps streaming
 // (or sending SSE heartbeats) is NEVER cut off by a total request timeout.
 export const IDLE_TIMEOUT_MS = Number(process.env.AXION_IDLE_TIMEOUT) || 60_000;
+
+// issue #7: allow callers to inject the configured idle timeout (default 180s).
+export function getIdleTimeoutMs(cfg: AxionConfig | { idleTimeoutMs?: number } | undefined): number {
+  return cfg?.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
+}
 const WATCHDOG_INTERVAL_MS = 1_000;
 function isStream(value: unknown): value is Readable {
   return typeof value === 'object' && value !== null && typeof (value as Readable).on === 'function' && typeof (value as Readable).read === 'function';
@@ -45,18 +51,22 @@ export async function consumeResponseStream(
   signal: AbortSignal | undefined,
   onSseEvent: (parsed: unknown) => void,
   onHeartbeat: () => void,
+  cfg?: { idleTimeoutMs?: number },
 ): Promise<StreamConsumeResult> {
   if (!isStream(res.data)) {
     // Non-stream path (unit-test mocks or a provider that ignored stream:true).
+    // Return the raw data so callers can inspect error bodies.
     return { mode: 'object', data: res.data };
   }
   const stream = res.data as Readable;
   if (res.status >= 400) {
+    // issue #8: read full error body to preserve the provider message (e.g., Google AI error).
     const body = await readStreamFully(stream, signal);
-    let message = `Provider returned HTTP ${res.status}`;
+    let message = `Provider returned HTTP ${res.status} ${res.statusText}`;
     try {
-      const parsed = JSON.parse(body) as { error?: { message?: string }; message?: string };
-      message = parsed?.error?.message || parsed?.message || message;
+      const parsed = JSON.parse(body) as { error?: { message?: string; errors?: Array<{ message?: string }> }; message?: string; errors?: Array<{ message?: string }> };
+      // Prefer top-level error.message, then errors[].message, then raw body.
+      message = parsed?.error?.message || parsed?.message || parsed?.error?.errors?.[0]?.message || parsed?.errors?.[0]?.message || message;
     } catch { /* use raw status message */ }
     throw new Error(message);
   }
@@ -68,8 +78,8 @@ export async function consumeResponseStream(
     let done = false;
     const watchdog = setInterval(() => {
       if (done) return;
-      if (Date.now() - lastChunkAt > IDLE_TIMEOUT_MS) {
-        finishWithError(new Error(`Model tidak merespons: tidak ada data selama ${Math.round(IDLE_TIMEOUT_MS / 1000)}s (idle timeout).`));
+      if (Date.now() - lastChunkAt > getIdleTimeoutMs(cfg)) {
+        finishWithError(new Error(`Model tidak merespons: tidak ada data selama ${Math.round(getIdleTimeoutMs(cfg) / 1000)}s (idle timeout).`));
       }
     }, WATCHDOG_INTERVAL_MS);
     const cleanup = (): void => {
