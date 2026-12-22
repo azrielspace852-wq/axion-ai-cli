@@ -827,7 +827,12 @@ export async function handleProjects(ctx: CommandContext): Promise<HandlerResult
     }
     if (action === 4) {
       if (!ctx.activeProject) { ctx.repl.print('No active project to close.'); continue; }
-      ctx.repl.print(`Closed project "${ctx.activeProject.name}". Returned to global scope. (Restart the CLI to fully detach.)`);
+      const closing = ctx.activeProject;
+      // Issue #5: actually detach the session instead of only printing.
+      ctx.repl.flushConversation();
+      ctx.repl.closeProject();
+      ctx.activeProject = null; // keep the remainder of this menu consistent
+      ctx.repl.print(`Closed project "${closing.name}". Returned to global scope. (Restart the CLI to fully detach conversation/memory stores.)`);
       continue;
     }
     if (!projects.length) { ctx.repl.print('No projects yet. Create one first.'); continue; }
@@ -836,7 +841,12 @@ export async function handleProjects(ctx: CommandContext): Promise<HandlerResult
     const meta = projects[idx];
     if (action === 0) {
       ctx.projects.refreshStructure(meta);
-      ctx.repl.print(`Opened project "${meta.name}". Structure refreshed. (Restart CLI with --open ${meta.slug} to attach fully.)`);
+      // Issue #6: attach the project to the running session (chat scope +
+      // prompt label), not only refresh its structure on disk.
+      ctx.repl.flushConversation();
+      ctx.repl.openProject(meta);
+      ctx.activeProject = meta; // keep the remainder of this menu consistent
+      ctx.repl.print(chalk.dim('(Conversation/memory stores keep their startup scope until restart.)'));
       continue;
     }
     if (action === 2) {

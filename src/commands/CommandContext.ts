@@ -21,6 +21,11 @@ export interface ReplLike {
   currentConversationName(): string;
   renameCurrentConversation(newName: string): boolean;
   flushConversation(): void;
+  // v1.1.5 (issues #5/#6): live project-scope control for in-chat handlers.
+  // ctx.activeProject is a per-command snapshot; the session scope itself lives
+  // in the REPL, so handlers must go through these methods to change it.
+  openProject(meta: ProjectMeta): void;
+  closeProject(): void;
 }
 export interface CommandContext {
   args: string;

@@ -128,6 +128,8 @@ export class REPL implements ReplLike {
       currentConversationName: () => this.currentConversationName(),
       renameCurrentConversation: (name) => this.renameCurrentConversation(name),
       flushConversation: () => this.flushConversation(),
+      openProject: (meta) => this.openProject(meta),
+      closeProject: () => this.closeProject(),
     };
   }
 
@@ -284,6 +286,13 @@ export class REPL implements ReplLike {
     } catch (error: unknown) {
       log.error(`openProject failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  // v1.1.5 (issue #5): detach the session from the current project and return
+  // to global scope. The prompt label picks the change up on the next prompt
+  // render; conversation/memory stores keep their startup scope until restart.
+  closeProject(): void {
+    this.activeProject = null;
   }
 
   getActiveProject(): ProjectMeta | null {
