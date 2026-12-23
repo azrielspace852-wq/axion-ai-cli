@@ -10,9 +10,8 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 2. [High — 2 Issue (FIXED)](#high--2-issue-fixed) — Dalam satu sprint
 3. [Medium — 4 Issue (FIXED)](#medium--4-issue-fixed) — Rilis berikutnya / triase
 4. [Backlog — 1 Issue (FIXED)](#backlog--1-issue-fixed) — Investigasi lanjutan
-5. [Urutan Pengerjaan (1.1.5) — SELESAI](#urutan-pengerjaan-115--selesai)
-6. [Cara Verifikasi Setiap Fix](#cara-verifikasi-setiap-fix)
-7. [Fitur Baru di Versi Selanjutnya (1.1.6-beta)](#fitur-baru-di-versi-selanjutnya-116-beta)
+5. [Cara Verifikasi Setiap Fix](#cara-verifikasi-setiap-fix)
+6. [Fitur Baru di Versi Selanjutnya (1.1.6-beta)](#fitur-baru-di-versi-selanjutnya-116-beta)
 
 ---
 
@@ -50,6 +49,7 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 
 **Detail perbaikan:**
 - **#7**: Config `idleTimeoutMs` (default 180s > 120s requestTimeout); `getIdleTimeoutMs(cfg)` di `streamHelper`; provider lewatkan `{ idleTimeoutMs }`.
+  - **Catatan triase**: `AUDIT.md` (§3.5) mencantumkan #7 sebagai Tinggi; di sini diprioritaskan Medium karena default `idleTimeoutMs` 180s sudah lebih besar dari requestTimeout 120s, sehingga celahnya tertutup tanpa memblokir thinking normal.
 - **#8**: `consumeResponseStream` baca body error penuh untuk HTTP ≥ 400, ekstrak `error.message` / `errors[].message`.
 - **#9**: Kedua provider pakai `opts.requestTimeout ?? 120000`; tipe `ProviderChatOptions` diperluas.
 - **#10**: `localizeUiText()` pakai `Map` exact-match lookup (O(1), aman dari reversed-match), fallback split/join.
@@ -63,21 +63,6 @@ Sumber: Audit statis menyeluruh tanpa perubahan kode (melihat `AUDIT.md` dan `pa
 
 **Detail perbaikan:**
 - `Agent.chat()` wrap `provider.chat()` dengan `.catch()` yang menangkap error "canceled"/"aborted" dari abort signal dan mengubahnya ke error timeout yang deskriptif, memastikan timeout error selalu menang `Promise.race`.
-
----
-
-## Urutan Pengerjaan (1.1.5) — SELESAI
-Semua langkah 1-9 sudah selesai di branch `development`:
-
-1. ✅ **Langkah 1**: Perbaiki #3 (`conversation --del`) — `store.delete()` return value dicek.
-2. ✅ **Langkah 2**: Perbaiki #4 (pesan hilang tanpa API key) — `bufferMessage` sebelum gate API key.
-3. ✅ **Langkah 3**: Perbaiki #5 (Close project) — `repl.closeProject()` + flush + sync.
-4. ✅ **Langkah 4**: Perbaiki #6 (Open project) — `repl.openProject(meta)` + flush + sync.
-5. ✅ **Langkah 5**: Perbaiki #7 (Idle watchdog) — config `idleTimeoutMs` + `getIdleTimeoutMs()`.
-6. ✅ **Langkah 6**: Perbaiki #8 (Error Google AI) — baca body error penuh, ekstrak `error.message`.
-7. ✅ **Langkah 7**: Perbaiki #9 (Timeout axios) — `opts.requestTimeout ?? 120000`.
-8. ✅ **Langkah 8**: Perbaiki #10 (`localizeUiText`) — `Map` lookup.
-9. ✅ **Langkah 9**: Perbaiki #2 (Canceled error) — wrap provider.chat catch "canceled"/"aborted".
 
 ---
 
@@ -95,12 +80,16 @@ Semua langkah 1-9 sudah selesai di branch `development`:
 
 Fitur-fitur ini dirancang untuk meningkatkan pengalaman pengguna, antarmuka, dan kemampuan AXION AI CLI di versi mendatang. Semua fitur ini akan diimplementasi setelah kritis/dihigh priority selesai, dan akan diliput di release catatan versi terbaru.
 
-## 1. Sistem Skils (`/skils` & `@`)
-- Pengguna dapat membuat skils melalui perintah `/skils`, dengan opsi menulis manual atau memilih file `.md`.
-- Skils dapat ditambahkan lebih dari satu, ditetapkan sebagai default (selalu aktif/digunakan), atau dimatikan default.
-- Skils bersifat global (tersedia di seluruh sesi, bukan hanya project tertentu).
-- Saat pengguna mengetik `@`, akan muncul dropdown pilihan skils, file, atau folder.
-- Penomoran/penyaring memastikan nama yang dimasukkan tidak sesuai dengan skils/file/folder dianggap sebagai teks biasa (bukan perintah panggil).
+## 1. Sistem Skils (`/skils`, otomatis oleh agen)
+- Skils disimpan di `~/.axn-cli/skills/<nama-skills>/` (global, tersedia di seluruh sesi dan semua project).
+- Setiap skill folder berisi:
+  - `SKILL.md` — dokumen keterampilan agen (instruksi, konteks, dan cara penggunaan skill).
+  - `manifest.json` — metadata skill: nama, deskripsi, versi, dan properti lain.
+- **Skils dipanggil secara otomatis oleh agen**, bukan manual oleh user melalui `@`.
+  - Agen menentukan sendiri apakah suatu skill diperlukan saat memproses permintaan pengguna.
+  - Perintah `@` untuk memanggil skill secara manual **dihapus**.
+- Skils tetap bersifat **global** — tidak terikat pada project tertentu.
+- Perintah `/skils` digunakan untuk manajemen skill (daftar, lihat detail, enable/disable, dll), bukan untuk memanggil skill saat chat.
 
 ## 2. Render Markdown di Chat
 - Output AI (markdown) akan dirender/display dengan format yang terbaca di chat.
@@ -155,5 +144,39 @@ Fitur-fitur ini dirancang untuk meningkatkan pengalaman pengguna, antarmuka, dan
 - Reasoning hanya ditampilkan maksimal **8 baris** (baik folding on maupun off).
 - Untuk melihat seluruh reasoning, tersedia tombol **"View All"** di kanan atas blok reasoning.
 
----
-*Catatan: Semua fitur di bawah ini adalah rencana masa depan dan akan di-prioritaskan setelah semua bug kritis/dihigh dari audit 1.1.4 selesai diperbaiki. Progress setiap fitur bisa dilacak melalui GitHub Projects.*
+## 12. Agent File-Read Cache / Memoization
+- **Masalah**: Agent membaca file yang sama berulang kali (hingga 10× dalam satu sesi) karena tidak ada cache/memoisasi pada `read_file` tool calls.
+- **Solusi**: Implementasikan in-memory cache (Map<filepath, {content, mtime, timestamp}>) di sisi agent/tool layer:
+  - Cache key: path file absolut + mtime (atau hash konten) untuk invalidasi otomatis saat file berubah.
+  - TTL default: sesi (clear saat restart) atau konfigurasi `fileReadCacheTtlMs`.
+  - Tool `read_file` cek cache dulu → hit = return cached, miss = baca disk → simpan ke cache.
+  - Opsional: CLI flag `--no-file-cache` untuk bypass cache saat debugging.
+- **Manfaat**: Mengurangi I/O disk berulang, mempercepat respons agent, menghemat token konteks (file tidak dibaca ulang), dan menghindari rate-limit filesystem di lingkungan sandbox.
+- **Lokasi implementasi**: di dalam handler `read_file` (`src/agent/tools/FileSystemTools.ts`, tool `read_file`), supaya cache ikut membatasi ukuran hasil dan hanya menyimpan yang sukses. Wrapper di agent layer tidak diperlukan.
+
+## 13. Agent Tool-Call Memory / Execution History (Anti-Loop)
+- **Masalah**: Model AI sering memanggil tool/perintah yang sama berulang kali dalam satu sesi (mis. `read_file` file yang sama 10×, `list_dir` direktori yang sama, `run_shell` dengan perintah `grep` yang sama) karena tidak memiliki memori tentang tool calls yang sudah dieksekusi.
+- **Solusi**: Tambahkan **execution history buffer** di sisi agent (bukan di tool layer) yang melacak:
+  - `toolName + normalizedArgs` → `{count, lastResultSummary, timestamp}`
+  - Normalisasi argumen: path absolut, query string, flags standar
+  - Buffer ukuran terbatas (mis. 50 entri terakhir, FIFO)
+- **Integrasi ke System Prompt**: Sebelum setiap turn, inject ringkasan execution history ke system prompt:
+  ```
+  [Execution History - recent tool calls]
+  - read_file("/src/agent/Agent.ts") × 3 → last: 2.1KB, 15s ago
+  - list_dir("/src/agent/providers") × 1 → 12 files, 45s ago
+  - run_shell("grep -n \"timeout\" *.ts") × 2 → 8 matches, 2m ago
+  ```
+- **Behavior**:
+  - Memberi konteks ke model: bisa memutuskan "sudah baca file ini, pakai versi cached" atau "expand scope".
+  - **Bukan pengganti guard loop**: `MAX_IDENTICAL_CALLS = 2` di `Agent.ts` sudah mem-block pemanggilan ke-3 dengan signature identik dan menghentikan loop. Kalau #13 dipaksakan non-blocking, guard harus diubah/dilemahkan — jangan keduanya.
+  - Opsional: config `executionHistory.maxEntries` (default 50), `executionHistory.enabled` (default true).
+- **Manfaat**: Mencegah loop tool calls berulang, menghemat token & latency, mempercepat penyelesaian task kompleks.
+- **Lokasi implementasi**: `Agent.ts` (buffer di instance Agent) + system prompt injection di `chat()` loop.
+
+**Catatan interaksi #12 & #13:**
+
+- #12 menghemat token/I/O dengan menyimpan hasil `read_file` (key: path absolut + mtime + size, hanya hasil sukses); #13 memberi konteks ke model lewat history tool call. Keduanya menargetkan kebiasaan membaca ulang, tapi di layer berbeda: cache di tool, history di `Agent`.
+- Jangan digabung jadi satu buffer 50 entri: FIFO akan meng-evict file yang masih dipakai, sehingga manfaat #12 hilang. Cache dan hitungan signature harus terpisah.
+- Inject ringkasan di setiap turn menambah token, jadi bisa membatalkan penghematan #12. Saran: inject hanya saat signature berulang, dengan batas baris kecil.
+- Nama tool yang benar: `list_dir` (bukan `list_files`); `grep` lewat `run_shell`, bukan tool terpisah.
